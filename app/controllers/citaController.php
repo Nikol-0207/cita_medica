@@ -18,7 +18,12 @@ class CitaController {
     // LISTADO
     // ----------------------------------------------------------------
     public function listar() {
-        Permisos::exigir('citas.ver');
+        // Cualquiera que pueda ver O reservar citas entra al listado: es el
+        // mismo any-of que usa Permisos::inicio() para elegir esta página
+        // (si no, un rol con solo citas.reservar entraría en bucle de
+        // redirecciones). El listado ya filtra por rol: el paciente ve solo
+        // las suyas y el médico las de su agenda.
+        Permisos::exigir(['citas.ver', 'citas.reservar']);
 
         $esMedico   = Permisos::esMedico();
         $esPaciente = Permisos::esPaciente();

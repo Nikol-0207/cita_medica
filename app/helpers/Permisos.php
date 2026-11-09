@@ -103,7 +103,15 @@ class Permisos {
             exit;
         }
         if (!self::tiene($permiso)) {
-            header("Location: index.php?route=" . self::inicio());
+            $destino = self::inicio();
+            // Si el destino es la misma página que pidió, volver a entrar aquí
+            // produciría un bucle infinito de redirecciones (ERR_TOO_MANY_
+            // REDIRECTS): se cae al perfil, que siempre se puede abrir con
+            // sesión iniciada y no vuelve a exigir permisos.
+            if ($destino === ($_GET['route'] ?? 'home')) {
+                $destino = 'perfil';
+            }
+            header("Location: index.php?route=" . $destino);
             exit;
         }
     }
