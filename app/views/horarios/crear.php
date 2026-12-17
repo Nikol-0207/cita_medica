@@ -1,7 +1,33 @@
 <?php
-// Espera: $opciones (médico + especialidad), $dias, $colores, $mensajeError, $old
-$old = $old ?? [];
-$v   = fn($k) => htmlspecialchars($old[$k] ?? '');
+// Espera: $especialidades, $opciones (médico + especialidad), $dias, $colores,
+//         $mensajeError, $old
+$old            = $old ?? [];
+$opciones       = $opciones ?? [];
+$especialidades = $especialidades ?? [];
+$v = fn($k) => htmlspecialchars($old[$k] ?? '');
+
+$oldEsp = (string)($old['especialidad'] ?? '');
+$oldDoc = (string)($old['doctor'] ?? '');
+
+// Doctores que pertenecen a la especialidad seleccionada (para el render inicial).
+$doctoresIniciales = [];
+if ($oldEsp !== '') {
+    foreach ($opciones as $op) {
+        if ((string)(int)$op['id_especialidad'] === $oldEsp) {
+            $doctoresIniciales[] = $op;
+        }
+    }
+}
+
+// Datos para filtrar los doctores en el navegador al cambiar la especialidad.
+$opcionesData = [];
+foreach ($opciones as $op) {
+    $opcionesData[] = [
+        'id_medico'       => (int)$op['id_medico'],
+        'id_especialidad' => (int)$op['id_especialidad'],
+        'nombre'          => 'Dr(a). ' . $op['nombres'] . ' ' . $op['apellidos'],
+    ];
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -45,16 +71,38 @@ $v   = fn($k) => htmlspecialchars($old[$k] ?? '');
                         <div class="form-grid">
 
                             <div class="campo col-6">
-                                <label for="doctor">Doctores *</label>
+                                <label for="especialidad">Especialidad *</label>
+                                <?php if (empty($especialidades)): ?>
+                                    <p class="placeholder-text">No hay especialidades activas.</p>
+                                <?php else: ?>
+                                    <select id="especialidad" name="especialidad" required>
+                                        <option value="">Seleccionar especialidad</option>
+                                        <?php foreach ($especialidades as $e): ?>
+                                            <option value="<?= (int)$e['id_especialidad'] ?>"
+                                                <?= $oldEsp === (string)(int)$e['id_especialidad'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars(mb_strtoupper($e['nombre'])) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="campo col-6">
+                                <label for="doctor">Doctor *</label>
                                 <?php if (empty($opciones)): ?>
                                     <p class="placeholder-text">No hay doctores con especialidades activas.</p>
                                 <?php else: ?>
-                                    <select id="doctor" name="doctor" required>
-                                        <option value="">Seleccionar doctor</option>
-                                        <?php foreach ($opciones as $op): ?>
-                                            <?php $val = (int)$op['id_medico'] . '-' . (int)$op['id_especialidad']; ?>
-                                            <option value="<?= $val ?>" <?= ($old['doctor'] ?? '') === $val ? 'selected' : '' ?>>
-                                                Dr(a). <?= htmlspecialchars($op['nombres'] . ' ' . $op['apellidos']) ?> - <?= htmlspecialchars(mb_strtoupper($op['especialidad'])) ?>
+                                    <select id="doctor" name="doctor" required
+                                            <?= ($oldEsp === '' || empty($doctoresIniciales)) ? 'disabled' : '' ?>>
+                                        <option value="">
+                                            <?= $oldEsp === ''
+                                                ? 'Seleccione primero la especialidad'
+                                                : (empty($doctoresIniciales) ? 'No hay doctores para esta especialidad' : 'Seleccionar doctor') ?>
+                                        </option>
+                                        <?php foreach ($doctoresIniciales as $op): ?>
+                                            <option value="<?= (int)$op['id_medico'] ?>"
+                                                <?= $oldDoc === (string)(int)$op['id_medico'] ? 'selected' : '' ?>>
+                                                Dr(a). <?= htmlspecialchars($op['nombres'] . ' ' . $op['apellidos']) ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -115,5 +163,78 @@ $v   = fn($k) => htmlspecialchars($old[$k] ?? '');
         </div>
     </main>
 </div>
+<script type="application/json" id="medicos-especialidad-data"><?= json_encode(
+    $opcionesData,
+    JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+) ?: '[]' ?></script>
+<script>
+(function () {
+    const dataEl = document.getElementById('medicos-especialidad-data');
+    const espSel = document.getElementById('especialidad');
+    const docSel = document.getElementById('doctor');
+    if (!dataEl || !espSel || !docSel) {
+        return;
+    }
+
+    let medicos = [];
+    try {
+        medicos = JSON.parse(dataEl.textContent || '[]');
+    } catch (e) {
+        medicos = [];
+    }
+
+    function poblarDoctores(preservarSeleccion) {
+        const esp = espSel.value;
+        const anterior = preservarSeleccion ? docSel.value : '';
+        docSel.innerHTML = '';
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        if (esp === '') {
+            placeholder.textContent = 'Seleccione primero la especialidad';
+            docSel.appendChild(placeholder);
+            docSel.disabled = true;
+            return;
+        }
+
+        const vistos = new Set();
+        const doctores = medicos.filter(function (m) {
+            if (String(m.id_especialidad) !== String(esp)) {
+                return false;
+            }
+            if (vistos.has(String(m.id_medico))) {
+                return false;
+            }
+            vistos.add(String(m.id_medico));
+            return true;
+        });
+
+        if (doctores.length === 0) {
+            placeholder.textContent = 'No hay doctores para esta especialidad';
+            docSel.appendChild(placeholder);
+            docSel.disabled = true;
+            return;
+        }
+
+        placeholder.textContent = 'Seleccionar doctor';
+        docSel.appendChild(placeholder);
+        doctores.forEach(function (m) {
+            const op = document.createElement('option');
+            op.value = m.id_medico;
+            op.textContent = m.nombre;
+            if (String(m.id_medico) === String(anterior)) {
+                op.selected = true;
+            }
+            docSel.appendChild(op);
+        });
+        docSel.disabled = false;
+    }
+
+    espSel.addEventListener('change', function () {
+        poblarDoctores(false);
+    });
+    poblarDoctores(true);
+})();
+</script>
 </body>
 </html>

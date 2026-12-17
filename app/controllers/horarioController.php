@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../helpers/ErroresBD.php';
 require_once __DIR__ . '/../models/Horario.php';
+require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../models/Medico.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 
@@ -64,6 +65,7 @@ class HorarioController {
         Permisos::exigir('horarios.gestionar');
 
         $colores      = (new Configuracion())->getColoresPersonalizados();
+        $especialidades = (new Especialidad())->listarActivas();
         $opciones     = $this->model->opcionesMedicoEspecialidad();
         $dias         = Horario::dias();
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
@@ -80,26 +82,28 @@ class HorarioController {
             exit;
         }
 
-        $doctor = trim($_POST['doctor'] ?? '');   // formato "idMedico-idEspecialidad"
+        $especialidadRaw = trim($_POST['especialidad'] ?? '');
+        $doctorRaw       = trim($_POST['doctor'] ?? '');
         $dia    = trim($_POST['dia'] ?? '');
         $ini    = trim($_POST['hora_inicio'] ?? '');
         $fin    = trim($_POST['hora_fin'] ?? '');
         $dur    = trim($_POST['duracion'] ?? '30');
         $fechaFin = trim($_POST['fecha_fin'] ?? '');
 
-        $old    = ['doctor' => $doctor, 'dia' => $dia, 'hora_inicio' => $ini, 'hora_fin' => $fin,
+        $old    = ['especialidad' => $especialidadRaw, 'doctor' => $doctorRaw,
+                   'dia' => $dia, 'hora_inicio' => $ini, 'hora_fin' => $fin,
                    'duracion' => $dur, 'fecha_fin' => $fechaFin];
         $errores = [];
 
-        // --- Doctor + especialidad: debe ser una de las opciones activas ---
-        $idMedico = 0;
-        $idEsp    = 0;
-        if (preg_match('/^(\d+)-(\d+)$/', $doctor, $m)) {
-            $idMedico = (int)$m[1];
-            $idEsp    = (int)$m[2];
-        }
-        if ($idMedico <= 0 || $idEsp <= 0) {
-            $errores[] = "Selecciona el doctor y su especialidad.";
+        // --- Especialidad + doctor: el doctor debe pertenecer a la especialidad ---
+        $idEsp    = ctype_digit($especialidadRaw) ? (int)$especialidadRaw : 0;
+        $idMedico = ctype_digit($doctorRaw) ? (int)$doctorRaw : 0;
+        if ($idEsp <= 0) {
+            $errores[] = "Selecciona una especialidad válida.";
+        } elseif (!(new Especialidad())->existeActiva($idEsp)) {
+            $errores[] = "La especialidad seleccionada no está activa.";
+        } elseif ($idMedico <= 0) {
+            $errores[] = "Selecciona un doctor de esa especialidad.";
         } else {
             $existe = false;
             foreach ($this->model->opcionesMedicoEspecialidad() as $op) {
@@ -109,7 +113,7 @@ class HorarioController {
                 }
             }
             if (!$existe) {
-                $errores[] = "Ese doctor no tiene esa especialidad asignada.";
+                $errores[] = "Ese doctor no pertenece a la especialidad seleccionada.";
             }
         }
 

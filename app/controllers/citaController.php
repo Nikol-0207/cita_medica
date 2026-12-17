@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../helpers/ErroresBD.php';
 require_once __DIR__ . '/../models/Cita.php';
+require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../models/Horario.php';
 require_once __DIR__ . '/../models/Medico.php';
 require_once __DIR__ . '/../models/Paciente.php';
@@ -98,7 +99,9 @@ class CitaController {
 
         $esPaciente  = Permisos::esPaciente();
         $colores     = (new Configuracion())->getColoresPersonalizados();
-        $horarios    = (new Horario())->activosParaCita();
+        $horarioModel = new Horario();
+        $todosLosHorarios = $horarioModel->activosParaCita();
+        $hayHorarios = !empty($todosLosHorarios);
 
         // Paciente: reserva solo para sí mismo. Admin/recepcionista: elige paciente.
         $pacientePropio = null;
@@ -109,31 +112,112 @@ class CitaController {
             $pacientes = (new Paciente())->activos();
         }
 
+        // Especialidades activas (el filtro siempre muestra todas las activas).
+        $especialidades = (new Especialidad())->listarActivas();
+        $especialidadesIds = array_map('intval', array_column($especialidades, 'id_especialidad'));
+
+        // Médicos activos con su especialidad activa (el select de doctores
+        // muestra todos los de la especialidad elegida, tengan o no horario).
+        $opcionesMedicoEspecialidad = $horarioModel->opcionesMedicoEspecialidad();
+
         // --- Parámetros de la disponibilidad ---
-        $idHorario = ctype_digit($_GET['horario'] ?? '') ? (int)$_GET['horario'] : 0;
-        $fecha     = trim($_GET['fecha'] ?? '');
+        $idEspecialidad = ctype_digit($_GET['especialidad'] ?? '') ? (int)$_GET['especialidad'] : 0;
+        $idMedico       = ctype_digit($_GET['medico'] ?? '') ? (int)$_GET['medico'] : 0;
+        $idHorario      = ctype_digit($_GET['horario'] ?? '') ? (int)$_GET['horario'] : 0;
+        $fecha          = trim($_GET['fecha'] ?? '');
 
         $horario   = null;
         $fichas    = [];
         $errorDisp = null;
 
+        // Si la URL trae un horario, se valida primero para conservar la
+        // compatibilidad con enlaces antiguos que solo traen ?horario=...
         if ($idHorario > 0) {
-            $horario = (new Horario())->porId($idHorario);
+            $horario = $horarioModel->porId($idHorario);
             if (!$horario) {
                 $errorDisp = "Ese horario ya no está disponible.";
             } elseif (!Horario::vigente($horario['fecha_fin'])) {
                 $errorDisp = "Ese horario venció el " . date('d/m/Y', strtotime($horario['fecha_fin'])) . ".";
-            } else {
-                if ($fecha === '') {
-                    $fecha = $this->proximaFecha($horario['dia_semana'], $horario['hora_fin'], (int)$horario['duracion_cita']);
-                }
-                $fechaOk = $this->validarFecha($fecha, $horario['dia_semana'], $horario['fecha_fin'], $errorDisp);
-                if ($fechaOk !== null) {
-                    $fecha = $fechaOk;
-                    $fichas = $this->model->disponibilidad($horario, $fecha);
+                $horario = null;
+            }
+        }
+
+        if ($horario) {
+            if ($idEspecialidad === 0 && $idMedico === 0) {
+                $idEspecialidad = (int)$horario['id_especialidad'];
+                $idMedico       = (int)$horario['id_medico'];
+            } elseif ($idEspecialidad === (int)$horario['id_especialidad'] && $idMedico === 0) {
+                $idMedico = (int)$horario['id_medico'];
+            }
+        }
+
+        if ($idEspecialidad > 0 && !in_array($idEspecialidad, $especialidadesIds, true)) {
+            $idEspecialidad = 0;
+        }
+
+        // Doctores por especialidad.
+        $medicosPorEspecialidad = [];
+        foreach ($opcionesMedicoEspecialidad as $op) {
+            $esp = (int)$op['id_especialidad'];
+            $med = (int)$op['id_medico'];
+            if (!isset($medicosPorEspecialidad[$esp][$med])) {
+                $medicosPorEspecialidad[$esp][$med] = [
+                    'id_medico' => $med,
+                    'nombres'   => $op['nombres'],
+                    'apellidos' => $op['apellidos'],
+                ];
+            }
+        }
+
+        $medicosEspecialidad = [];
+        if ($idEspecialidad > 0 && isset($medicosPorEspecialidad[$idEspecialidad])) {
+            $medicosEspecialidad = array_values($medicosPorEspecialidad[$idEspecialidad]);
+            usort($medicosEspecialidad, function ($a, $b) {
+                return strcasecmp($a['apellidos'] . ' ' . $a['nombres'], $b['apellidos'] . ' ' . $b['nombres']);
+            });
+        }
+
+        if ($idEspecialidad <= 0) {
+            $idMedico = 0;
+        } elseif ($idMedico > 0 && !isset($medicosPorEspecialidad[$idEspecialidad][$idMedico])) {
+            $idMedico = 0;
+        }
+
+        // El horario debe pertenecer a la especialidad y al doctor elegidos.
+        // Si el usuario cambió alguno de los filtros, se descarta el horario anterior.
+        if ($horario && (
+            (int)$horario['id_especialidad'] !== $idEspecialidad ||
+            (int)$horario['id_medico'] !== $idMedico
+        )) {
+            $horario = null;
+        }
+
+        // Solo se listan horarios cuando ya se eligió especialidad y doctor.
+        $horarios = [];
+        if ($idEspecialidad > 0 && $idMedico > 0) {
+            foreach ($todosLosHorarios as $h) {
+                if ((int)$h['id_especialidad'] === $idEspecialidad
+                    && (int)$h['id_medico'] === $idMedico) {
+                    $horarios[] = $h;
                 }
             }
         }
+
+        if ($horario) {
+            if ($fecha === '') {
+                $fecha = $this->proximaFecha($horario['dia_semana'], $horario['hora_fin'], (int)$horario['duracion_cita']);
+            }
+            $fechaOk = $this->validarFecha($fecha, $horario['dia_semana'], $horario['fecha_fin'], $errorDisp);
+            if ($fechaOk !== null) {
+                $fecha = $fechaOk;
+                $fichas = $this->model->disponibilidad($horario, $fecha);
+            }
+        } else {
+            $fecha = '';
+        }
+
+        $especialidadSel = $idEspecialidad;
+        $medicoSel       = $idMedico;
 
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
@@ -161,12 +245,16 @@ class CitaController {
         $idPaciente = ctype_digit($_POST['id_paciente'] ?? '') ? (int)$_POST['id_paciente'] : 0;
 
         $volver = "index.php?route=citas_crear&horario={$idHorario}&fecha=" . urlencode($fecha);
+
         $errores = [];
 
         // --- Horario ---
         $horario = $idHorario > 0 ? (new Horario())->porId($idHorario) : null;
         if (!$horario) {
             $errores[] = "Elija un horario válido.";
+        } else {
+            $volver .= '&especialidad=' . (int)$horario['id_especialidad']
+                . '&medico=' . (int)$horario['id_medico'];
         }
 
         // --- Fecha: futura, del día del horario y dentro de su vigencia ---

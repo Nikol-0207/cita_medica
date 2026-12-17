@@ -1,6 +1,7 @@
 <?php
-// Espera: $horarios, $horario, $fecha, $fichas, $esPaciente, $pacientePropio,
-//         $pacientes, $errorDisp, $colores, $mensajeExito, $mensajeError
+// Espera: $especialidades, $especialidadSel, $medicosEspecialidad, $medicoSel,
+//         $horarios, $hayHorarios, $horario, $fecha, $fichas, $esPaciente,
+//         $pacientePropio, $pacientes, $errorDisp, $colores, $mensajeExito, $mensajeError
 $esPaciente    = $esPaciente ?? false;
 $pacientePropio = $pacientePropio ?? null;
 $pacientes     = $pacientes ?? [];
@@ -8,6 +9,12 @@ $fichas        = $fichas ?? [];
 $horario       = $horario ?? null;
 $fecha         = $fecha ?? '';
 $errorDisp     = $errorDisp ?? null;
+$especialidades      = $especialidades ?? [];
+$especialidadSel     = (int)($especialidadSel ?? 0);
+$medicosEspecialidad = $medicosEspecialidad ?? [];
+$medicoSel           = (int)($medicoSel ?? 0);
+$horarios            = $horarios ?? [];
+$hayHorarios         = $hayHorarios ?? !empty($horarios);
 
 $v = fn($k, $d = '') => htmlspecialchars($d === '' ? ($_GET[$k] ?? '') : $d, ENT_QUOTES);
 
@@ -123,7 +130,7 @@ foreach ($pacientes as $p) {
                 <div class="alert-box alert-err"><?= htmlspecialchars($errorDisp) ?></div>
             <?php endif; ?>
 
-            <?php if (empty($horarios)): ?>
+            <?php if (empty($hayHorarios)): ?>
                 <div class="panel-box panel-azul">
                     <div class="panel-body">
                         <p class="placeholder-text">No hay horarios de atención activos para programar citas.</p>
@@ -134,29 +141,78 @@ foreach ($pacientes as $p) {
                 </div>
             <?php else: ?>
 
-                <!-- ============ 1. Elegir horario, fecha y datos ============ -->
+                <!-- ============ 1. Elegir especialidad, doctor, horario, fecha y datos ============ -->
                 <form action="index.php" method="GET" class="panel-box panel-azul panel-buscador">
                     <input type="hidden" name="route" value="citas_crear">
-                    <div class="panel-header"><h4>1. Elija el horario disponible</h4></div>
+                    <div class="panel-header"><h4>1. Elija la especialidad, el doctor y el horario disponible</h4></div>
                     <div class="panel-body">
                         <div class="form-grid">
 
                             <div class="campo col-6">
-                                <label for="horario">Horario (doctor, especialidad y fichas) *</label>
-                                <select id="horario" name="horario" required onchange="this.form.submit()">
-                                    <option value="">Seleccionar horario</option>
-                                    <?php foreach ($horarios as $h): ?>
-                                        <option value="<?= (int)$h['id_horario'] ?>"
-                                            <?= (int)($horario['id_horario'] ?? 0) === (int)$h['id_horario'] ? 'selected' : '' ?>>
-                                            Dr(a). <?= htmlspecialchars($h['nombres'] . ' ' . $h['apellidos']) ?>
-                                            - <?= htmlspecialchars(mb_strtoupper($h['especialidad'])) ?>
-                                            · <?= htmlspecialchars(mb_strtoupper($h['dia_semana'])) ?>
-                                            <?= substr($h['hora_inicio'], 0, 5) ?>-<?= substr($h['hora_fin'], 0, 5) ?>
-                                            · <?= (int)$h['cantidad_fichas'] ?> fichas
-                                            · <?= !empty($h['fecha_fin']) ? 'hasta ' . date('d/m/Y', strtotime($h['fecha_fin'])) : 'sin vencimiento' ?>
+                                <label for="especialidad">Especialidad *</label>
+                                <select id="especialidad" name="especialidad" required onchange="this.form.submit()">
+                                    <option value="">Seleccionar especialidad</option>
+                                    <?php foreach ($especialidades as $e): ?>
+                                        <option value="<?= (int)$e['id_especialidad'] ?>"
+                                            <?= $especialidadSel === (int)$e['id_especialidad'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars(mb_strtoupper($e['nombre'])) ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
+                            </div>
+
+                            <div class="campo col-6">
+                                <label for="medico">Doctor *</label>
+                                <?php if ($especialidadSel <= 0): ?>
+                                    <select id="medico" name="medico" disabled>
+                                        <option value="">Seleccione primero una especialidad</option>
+                                    </select>
+                                <?php elseif (empty($medicosEspecialidad)): ?>
+                                    <select id="medico" name="medico" disabled>
+                                        <option value="">No hay médicos para esta especialidad</option>
+                                    </select>
+                                <?php else: ?>
+                                    <select id="medico" name="medico" required onchange="this.form.submit()">
+                                        <option value="">Seleccionar doctor</option>
+                                        <?php foreach ($medicosEspecialidad as $m): ?>
+                                            <option value="<?= (int)$m['id_medico'] ?>"
+                                                <?= $medicoSel === (int)$m['id_medico'] ? 'selected' : '' ?>>
+                                                Dr(a). <?= htmlspecialchars($m['nombres'] . ' ' . $m['apellidos']) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
+                            </div>
+
+                            <div class="campo col-6">
+                                <label for="horario">Horario (día, horas y fichas) *</label>
+                                <?php if ($especialidadSel <= 0): ?>
+                                    <select id="horario" name="horario" disabled>
+                                        <option value="">Seleccione primero una especialidad</option>
+                                    </select>
+                                <?php elseif ($medicoSel <= 0): ?>
+                                    <select id="horario" name="horario" disabled>
+                                        <option value="">Seleccione primero un doctor</option>
+                                    </select>
+                                <?php elseif (empty($horarios)): ?>
+                                    <select id="horario" name="horario" disabled>
+                                        <option value="">Este doctor no tiene horarios disponibles</option>
+                                    </select>
+                                <?php else: ?>
+                                    <select id="horario" name="horario" required
+                                            onchange="if (this.form.fecha) { this.form.fecha.value = ''; } this.form.submit()">
+                                        <option value="">Seleccionar horario</option>
+                                        <?php foreach ($horarios as $h): ?>
+                                            <option value="<?= (int)$h['id_horario'] ?>"
+                                                <?= (int)($horario['id_horario'] ?? 0) === (int)$h['id_horario'] ? 'selected' : '' ?>>
+                                                <?= htmlspecialchars(mb_strtoupper($h['dia_semana'])) ?>
+                                                <?= substr($h['hora_inicio'], 0, 5) ?>-<?= substr($h['hora_fin'], 0, 5) ?>
+                                                · <?= (int)$h['cantidad_fichas'] ?> fichas
+                                                · <?= !empty($h['fecha_fin']) ? 'hasta ' . date('d/m/Y', strtotime($h['fecha_fin'])) : 'sin vencimiento' ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php endif; ?>
                             </div>
 
                             <div class="campo col-6">
