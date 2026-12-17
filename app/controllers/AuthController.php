@@ -104,6 +104,9 @@ class AuthController {
             require_once __DIR__ . '/../models/Paciente.php';
             $tipoPerfil      = 'paciente';
             $datosPersonales = (new Paciente())->datosDeCuenta($_SESSION['user_id']);
+        } elseif (Permisos::esAdministrador()) {
+            $tipoPerfil      = 'administrador';
+            $datosPersonales = $this->usuarioModel->datosPersonales($_SESSION['user_id']);
         }
 
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
@@ -295,6 +298,24 @@ class AuthController {
                     }
                     if (!$errores) {
                         $modelo->actualizarDatos($id, $d);
+                        $_SESSION['mensaje_exito'] = "Datos personales actualizados correctamente.";
+                    }
+                }
+
+            } elseif (Permisos::esAdministrador()) {
+                if (!$this->usuarioModel->datosPersonales($id)) {
+                    $errores[] = "Su cuenta no tiene datos personales vinculados.";
+                } else {
+                    $d = $this->leerDatosPersonales($_POST, 'telefono', $errores);
+
+                    if (!in_array($d['sexo'], ['M', 'F'], true)) {
+                        $errores[] = "El género seleccionado no es válido.";
+                    }
+                    if (!$errores && $this->usuarioModel->existeCiDeOtro($d['ci'], $id)) {
+                        $errores[] = "Ya existe otra persona con ese CI.";
+                    }
+                    if (!$errores) {
+                        $this->usuarioModel->actualizarDatosPersonales($id, $d);
                         $_SESSION['mensaje_exito'] = "Datos personales actualizados correctamente.";
                     }
                 }

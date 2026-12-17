@@ -34,8 +34,12 @@ class HorarioController {
             $medico = (new Medico())->idDeCuenta($_SESSION['user_id']);
         }
 
-        // Especialidades que tienen horario: sirven para el filtro y para validar la URL.
-        $especialidades = $this->model->especialidadesConHorario();
+        // Especialidades activas: sirven para el filtro y para validar la URL.
+        // Antes se limitaban a las que ya tenían un horario activo, así que el
+        // filtro aparecía vacío si todavía no había horarios o si solo había
+        // horarios vencidos/inactivos.
+        require_once __DIR__ . '/../models/Especialidad.php';
+        $especialidades = (new Especialidad())->listarActivas();
         if ($especialidad && !in_array($especialidad, array_map('intval', array_column($especialidades, 'id_especialidad')), true)) {
             $especialidad = 0;
         }

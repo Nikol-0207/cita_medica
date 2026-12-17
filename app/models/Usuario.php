@@ -136,11 +136,64 @@ public function existeDuplicado($nombre, $correo, $idExcluir) {
     return (bool)$stmt->fetchColumn();
 }
 
-/**
- * Actualiza el nombre de usuario y el correo (persona); contraseña y foto
- * solo si se envían (no null).
- * $foto es un data URI (data:image/...;base64,...) que se guarda en Neon.
- */
+    /** Datos personales de la persona vinculada a cualquier cuenta (para el perfil). */
+    public function datosPersonales($idCuenta) {
+        $stmt = $this->db->prepare(
+            "SELECT p.id_persona, p.nombres, p.apellidos, p.ci, p.fecha_nacimiento,
+                    p.sexo, p.telefono, p.correo, p.direccion, p.estado
+             FROM cuenta_usuario u
+             JOIN persona p ON p.id_persona = u.id_persona
+             WHERE u.id_cuenta_usuario = :id"
+        );
+        $stmt->execute([':id' => (int)$idCuenta]);
+        $fila = $stmt->fetch();
+        return $fila ?: null;
+    }
+
+    /** ¿Otra persona ya usa ese CI? (se excluye la persona de la cuenta actual). */
+    public function existeCiDeOtro($ci, $idCuenta) {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM persona
+             WHERE ci = :ci
+               AND id_persona IS DISTINCT FROM
+                   (SELECT id_persona FROM cuenta_usuario WHERE id_cuenta_usuario = :id)
+             LIMIT 1"
+        );
+        $stmt->execute([':ci' => $ci, ':id' => (int)$idCuenta]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    /** Actualiza los datos personales de la persona vinculada a la cuenta. */
+    public function actualizarDatosPersonales($idCuenta, array $d) {
+        $stmt = $this->db->prepare(
+            "UPDATE persona
+                SET nombres = :nombres,
+                    apellidos = :apellidos,
+                    ci = :ci,
+                    fecha_nacimiento = :fecha,
+                    sexo = :sexo,
+                    telefono = :telefono,
+                    direccion = :direccion
+              WHERE id_persona = (SELECT id_persona FROM cuenta_usuario WHERE id_cuenta_usuario = :id)"
+        );
+        $stmt->execute([
+            ':nombres'   => $d['nombres'],
+            ':apellidos' => $d['apellidos'],
+            ':ci'        => $d['ci'],
+            ':fecha'     => $d['fecha_nacimiento'],
+            ':sexo'      => $d['sexo'],
+            ':telefono'  => $d['telefono'],
+            ':direccion' => $d['direccion'],
+            ':id'        => (int)$idCuenta,
+        ]);
+        return $stmt->rowCount();
+    }
+
+    /**
+     * Actualiza el nombre de usuario y el correo (persona); contraseña y foto
+     * solo si se envían (no null).
+     * $foto es un data URI (data:image/...;base64,...) que se guarda en Neon.
+     */
 public function actualizarPerfil($id, $nombre, $correo, $hash = null, $foto = null) {
     $this->db->beginTransaction();
     try {

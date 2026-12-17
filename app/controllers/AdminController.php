@@ -53,14 +53,16 @@ class AdminController {
         )->fetchAll();
 
         // --- Calendario de atención: filtros por especialidad y por médico ---
+        require_once __DIR__ . '/../models/Especialidad.php';
         require_once __DIR__ . '/../models/Horario.php';
 
         $espFiltro = ctype_digit($_GET['esp'] ?? '') ? (int)$_GET['esp'] : 0;
         $medFiltro = ctype_digit($_GET['medico'] ?? '') ? (int)$_GET['medico'] : 0;
 
-        $especialidades = (new Horario())->especialidadesConHorario();
+        // Todas las especialidades activas (no solo las que ya tienen horario).
+        $especialidades = (new Especialidad())->listarActivas();
 
-        // Si el filtro no corresponde a ninguna especialidad con horario, se ignora.
+        // Si el filtro no corresponde a una especialidad activa, se ignora.
         if ($espFiltro && !in_array($espFiltro, array_map('intval', array_column($especialidades, 'id_especialidad')), true)) {
             $espFiltro = 0;
         }

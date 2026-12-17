@@ -189,6 +189,57 @@ $fechaNac        = !empty($dp['fecha_nacimiento']) ? substr((string)$dp['fecha_n
         </div>
         <?php endif; ?>
 
+        <?php if ($tipoPerfil === 'administrador'): ?>
+        <!-- Datos personales del administrador -->
+        <div class="panel-box">
+            <div class="panel-header"><h4>Datos personales</h4></div>
+            <div class="panel-body">
+                <?php if (!$datosPersonales): ?>
+                    <p class="placeholder-text">Su cuenta no tiene una ficha de persona vinculada. Contacte al soporte del sistema.</p>
+                <?php else: ?>
+                <form action="index.php?route=guardar_datos_personales" method="POST">
+                    <div class="form-grid">
+                        <div class="campo col-6">
+                            <label for="nombres">Nombres *</label>
+                            <input type="text" id="nombres" name="nombres" required value="<?= $dpv('nombres') ?>">
+                        </div>
+                        <div class="campo col-6">
+                            <label for="apellidos">Apellidos *</label>
+                            <input type="text" id="apellidos" name="apellidos" required value="<?= $dpv('apellidos') ?>">
+                        </div>
+                        <div class="campo col-4">
+                            <label for="ci">CI *</label>
+                            <input type="text" id="ci" name="ci" required value="<?= $dpv('ci') ?>">
+                        </div>
+                        <div class="campo col-4">
+                            <label for="fecha_nacimiento">Fecha de nacimiento *</label>
+                            <input type="date" id="fecha_nacimiento" name="fecha_nacimiento" required
+                                   max="<?= date('Y-m-d') ?>" value="<?= htmlspecialchars($fechaNac) ?>">
+                        </div>
+                        <div class="campo col-4">
+                            <label for="sexo">Género</label>
+                            <select id="sexo" name="sexo">
+                                <option value="M" <?= ($dp['sexo'] ?? '') === 'M' ? 'selected' : '' ?>>MASCULINO</option>
+                                <option value="F" <?= ($dp['sexo'] ?? '') === 'F' ? 'selected' : '' ?>>FEMENINO</option>
+                            </select>
+                        </div>
+                        <div class="campo col-6">
+                            <label for="telefono">Celular *</label>
+                            <input type="text" id="telefono" name="telefono" required value="<?= $dpv('telefono') ?>">
+                        </div>
+                        <div class="campo col-12">
+                            <label for="direccion">Dirección *</label>
+                            <input type="text" id="direccion" name="direccion" required value="<?= $dpv('direccion') ?>">
+                        </div>
+                    </div>
+                    <p class="hint">Para cambiar su correo electrónico o contraseña, use la sección «Datos de la cuenta».</p>
+                    <button type="submit" class="btn btn-main">Guardar datos personales</button>
+                </form>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <?php if (!empty($datosMedico)): ?>
         <!-- Datos del médico: solo el celular es editable (el correo es único
              en persona y se gestiona desde la ficha del médico) -->
