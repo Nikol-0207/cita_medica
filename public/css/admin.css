@@ -351,7 +351,8 @@ span.avatar-grande { display: flex; align-items: center; justify-content: center
 .form-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px 20px; }
 .col-6 { grid-column: span 6; }
 .col-4 { grid-column: span 4; }
-@media (max-width: 720px) { .col-6, .col-4 { grid-column: span 12; } }
+.col-8 { grid-column: span 8; }
+@media (max-width: 720px) { .col-6, .col-8, .col-4 { grid-column: span 12; } }
 
 .campo label { display: block; font-size: 14px; font-weight: 700; color: #1E293B; margin-bottom: 8px; }
 .campo input { width: 100%; padding: 9px 12px; border: 1px solid #CED4DA; border-radius: 4px; font-size: 14px; outline: none; background: #fff; }
@@ -458,7 +459,7 @@ dialog.modal-dlg::backdrop {
 .dlg-error[hidden] { display: none; }
 
 /* Botón editar de las filas */
-.btn-editar { background: #fff; border: 1px solid #CBD5E1; border-radius: 4px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: #334155; }
+.btn-editar { background: #fff; border: 1px solid #CBD5E1; border-radius: 4px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: #334155; display: inline-block; text-decoration: none; white-space: nowrap; line-height: 1.2; text-align: center; vertical-align: middle; }
 .btn-editar:hover { border-color: var(--primary); color: var(--primary); }
 
 .muted { color: #94A3B8; font-style: italic; }

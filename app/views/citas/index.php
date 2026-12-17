@@ -40,12 +40,38 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
         .filtro-busqueda input[type="text"] {
             padding: 7px 10px; border: 1px solid #D1D5DB; border-radius: 6px; font-size: 13px; min-width: 190px;
         }
-        .form-cancelar { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-        .form-cancelar input[type="text"] {
-            padding: 5px 8px; border: 1px solid #D1D5DB; border-radius: 6px; font-size: 12px; width: 190px;
-        }
         .motivo-cancelacion { color: #9F1239; font-size: 12px; display: block; margin-top: 3px; }
         .btn-inasistencia { background: #B45309; }
+
+        /* Modal para escribir el motivo de la cancelación */
+        .modal-cancelar {
+            position: fixed; inset: 0; z-index: 1000; display: none;
+            align-items: center; justify-content: center; padding: 20px;
+        }
+        .modal-cancelar.abierto { display: flex; }
+        .modal-cancelar-fondo {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, .55);
+        }
+        .modal-cancelar-caja {
+            position: relative; width: 100%; max-width: 460px; background: #fff;
+            border-radius: 10px; padding: 22px; box-shadow: 0 20px 50px rgba(15, 23, 42, .28);
+        }
+        .modal-cancelar-caja h3 { margin: 0 0 6px; font-size: 20px; color: #0F172A; }
+        .modal-cancelar-detalle { margin: 0 0 16px; color: #475569; font-size: 14px; }
+        .modal-cancelar-caja label {
+            display: block; font-size: 14px; font-weight: 700; color: #1E293B; margin-bottom: 8px;
+        }
+        .modal-cancelar-caja textarea {
+            width: 100%; padding: 9px 12px; border: 1px solid #CED4DA; border-radius: 6px;
+            font-size: 14px; font-family: inherit; resize: vertical; outline: none;
+        }
+        .modal-cancelar-caja textarea:focus {
+            border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13, 148, 136, .15);
+        }
+        .modal-cancelar-acciones {
+            display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 18px;
+        }
+        body.modal-abierto { overflow: hidden; }
     </style>
 </head>
 <body>
@@ -221,14 +247,15 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                             <?php endif; ?>
 
                                             <?php if ($muestraCancelar): ?>
-                                                <form action="index.php?route=citas_cancelar" method="POST" class="form-cancelar"
-                                                      onsubmit="return confirm('¿Cancelar la cita <?= htmlspecialchars($c['codigo']) ?>?\nMotivo: ' + this.motivo_cancelacion.value.trim() + '\nSe liberará su ficha y no se puede deshacer.');">
-                                                    <input type="hidden" name="id_cita" value="<?= (int)$c['id_cita'] ?>">
-                                                    <input type="text" name="motivo_cancelacion" maxlength="300" required
-                                                           placeholder="Motivo de la cancelación *"
-                                                           aria-label="Motivo de la cancelación">
-                                                    <button type="submit" class="btn btn-danger" style="padding:5px 10px;font-size:12px">Cancelar</button>
-                                                </form>
+                                                <button type="button" class="btn btn-danger btn-cancelar-cita"
+                                                        style="padding:5px 10px;font-size:12px"
+                                                        data-id-cita="<?= (int)$c['id_cita'] ?>"
+                                                        data-codigo="<?= htmlspecialchars($c['codigo'], ENT_QUOTES) ?>"
+                                                        data-paciente="<?= htmlspecialchars($paciente, ENT_QUOTES) ?>"
+                                                        data-fecha="<?= htmlspecialchars($fecha, ENT_QUOTES) ?>"
+                                                        data-horario="<?= htmlspecialchars($horario, ENT_QUOTES) ?>">
+                                                    Cancelar
+                                                </button>
                                             <?php endif; ?>
 
                                             <?php if (!$muestraConfirmar && !$muestraCancelar && !$muestraAtender && !$muestraInasistencia): ?>
@@ -249,5 +276,83 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
         </div>
     </main>
 </div>
+
+<div class="modal-cancelar" id="modal-cancelar-cita" aria-hidden="true">
+    <div class="modal-cancelar-fondo" data-cerrar-modal></div>
+    <div class="modal-cancelar-caja" role="dialog" aria-modal="true" aria-labelledby="modal-cancelar-titulo">
+        <h3 id="modal-cancelar-titulo">Cancelar cita</h3>
+        <p class="modal-cancelar-detalle" id="modal-cancelar-detalle"></p>
+        <form action="index.php?route=citas_cancelar" method="POST" id="form-cancelar-cita">
+            <input type="hidden" name="id_cita" id="cancelar-id-cita" value="">
+            <label for="cancelar-motivo">Motivo de la cancelación *</label>
+            <textarea id="cancelar-motivo" name="motivo_cancelacion" rows="4" maxlength="300" required
+                      placeholder="Escribe el motivo de la cancelación"></textarea>
+            <div class="modal-cancelar-acciones">
+                <button type="button" class="btn btn-sec" data-cerrar-modal>Volver</button>
+                <button type="submit" class="btn btn-danger">Confirmar cancelación</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modal = document.getElementById('modal-cancelar-cita');
+    if (!modal) { return; }
+
+    const form     = document.getElementById('form-cancelar-cita');
+    const idCita   = document.getElementById('cancelar-id-cita');
+    const motivo   = document.getElementById('cancelar-motivo');
+    const detalle  = document.getElementById('modal-cancelar-detalle');
+    const botones  = document.querySelectorAll('.btn-cancelar-cita');
+
+    function abrir(btn) {
+        idCita.value = btn.dataset.idCita || '';
+        detalle.textContent = 'Cita ' + (btn.dataset.codigo || '')
+            + ' · ' + (btn.dataset.paciente || '')
+            + ' · ' + (btn.dataset.fecha || '') + ' ' + (btn.dataset.horario || '');
+        motivo.value = '';
+        motivo.setCustomValidity('');
+        modal.classList.add('abierto');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-abierto');
+        window.setTimeout(function () { motivo.focus(); }, 30);
+    }
+
+    function cerrar() {
+        modal.classList.remove('abierto');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-abierto');
+        motivo.setCustomValidity('');
+    }
+
+    Array.prototype.forEach.call(botones, function (btn) {
+        btn.addEventListener('click', function () { abrir(btn); });
+    });
+
+    Array.prototype.forEach.call(modal.querySelectorAll('[data-cerrar-modal]'), function (el) {
+        el.addEventListener('click', cerrar);
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('abierto')) {
+            cerrar();
+        }
+    });
+
+    motivo.addEventListener('input', function () {
+        motivo.setCustomValidity('');
+    });
+
+    form.addEventListener('submit', function (e) {
+        if (motivo.value.trim() === '') {
+            e.preventDefault();
+            motivo.setCustomValidity('Escribe el motivo de la cancelación.');
+            motivo.reportValidity();
+            motivo.focus();
+        }
+    });
+})();
+</script>
 </body>
 </html>
