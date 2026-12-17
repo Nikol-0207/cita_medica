@@ -115,7 +115,7 @@ class Paciente {
      */
     public function obtenerDetalle($idPaciente) {
         $stmt = $this->db->prepare(
-            "SELECT pa.id_paciente, u.id_cuenta_usuario, pa.codigo,
+            "SELECT pa.id_paciente, pa.id_persona, u.id_cuenta_usuario, pa.codigo,
                     p.nombres, p.apellidos, p.ci, p.fecha_nacimiento, p.sexo,
                     p.telefono, p.correo, p.direccion, p.estado, p.fecha_registro,
                     pa.nro_seguro, pa.observaciones,
@@ -331,9 +331,14 @@ class Paciente {
         return $stmt->fetchAll();
     }
 
-    public function existeCorreoCuenta($correo) {
-        $stmt = $this->db->prepare("SELECT 1 FROM persona WHERE LOWER(correo) = LOWER(:c) LIMIT 1");
-        $stmt->execute([':c' => $correo]);
+    public function existeCorreoCuenta($correo, $excluirIdPersona = 0) {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM persona
+              WHERE LOWER(correo) = LOWER(:c)
+                AND id_persona IS DISTINCT FROM :id
+              LIMIT 1"
+        );
+        $stmt->execute([':c' => $correo, ':id' => (int)$excluirIdPersona]);
         return (bool)$stmt->fetchColumn();
     }
 
@@ -341,6 +346,68 @@ class Paciente {
         $stmt = $this->db->prepare("SELECT 1 FROM cuenta_usuario WHERE LOWER(nombre_usuario) = LOWER(:n) LIMIT 1");
         $stmt->execute([':n' => $nombre]);
         return (bool)$stmt->fetchColumn();
+    }
+
+    /**
+     * Crea la cuenta de usuario de un paciente ya registrado que aún no tiene
+     * cuenta vinculada. Actualiza el correo de su persona y asigna el rol Paciente.
+     */
+    public function crearCuentaParaPaciente($idPaciente, $usuario, $correo, $hash) {
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                "SELECT p.id_persona
+                   FROM paciente pa
+                   JOIN persona p ON p.id_persona = pa.id_persona
+                  WHERE pa.id_paciente = :id
+                  FOR UPDATE OF p"
+            );
+            $stmt->execute([':id' => (int)$idPaciente]);
+            $idPersona = (int)$stmt->fetchColumn();
+            if ($idPersona <= 0) {
+                throw new RuntimeException('El paciente ya no existe.');
+            }
+
+            $stmt = $this->db->prepare("SELECT 1 FROM cuenta_usuario WHERE id_persona = :id LIMIT 1");
+            $stmt->execute([':id' => $idPersona]);
+            if ($stmt->fetchColumn()) {
+                throw new RuntimeException('Ese paciente ya tiene una cuenta de usuario vinculada.');
+            }
+
+            $idRol = $this->db->query(
+                "SELECT id_rol FROM rol
+                  WHERE translate(lower(nombre), 'áéíóúüñ', 'aeiouun') LIKE 'pacient%'
+                  ORDER BY id_rol LIMIT 1"
+            )->fetchColumn();
+            if (!$idRol) {
+                throw new RuntimeException('No existe el rol Paciente en la tabla rol.');
+            }
+
+            $this->db->prepare(
+                "UPDATE persona SET correo = :c WHERE id_persona = :id"
+            )->execute([':c' => $correo, ':id' => $idPersona]);
+
+            $stmt = $this->db->prepare(
+                "INSERT INTO cuenta_usuario (id_persona, id_rol, nombre_usuario, contrasena_hash)
+                 VALUES (:persona, :rol, :usuario, :hash)
+                 RETURNING id_cuenta_usuario"
+            );
+            $stmt->execute([
+                ':persona' => $idPersona,
+                ':rol'     => (int)$idRol,
+                ':usuario' => $usuario,
+                ':hash'    => $hash,
+            ]);
+            $idCuenta = (int)$stmt->fetchColumn();
+
+            $this->db->commit();
+            return $idCuenta;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**

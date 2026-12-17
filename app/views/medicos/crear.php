@@ -1,14 +1,17 @@
 <?php
 $old = $old ?? [];
+$modoCuenta     = !empty($modoCuenta);
+$idMedicoCuenta = (int)($idMedicoCuenta ?? 0);
 $v   = fn($k) => htmlspecialchars($old[$k] ?? '');
-$marcadas = array_map('intval', $old['especialidades'] ?? []);
+$marcadas = array_map('intval', (array)($old['especialidades'] ?? []));
+$bloquear = $modoCuenta ? 'disabled' : '';
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registrar médico - Clínica Vida Salud</title>
+    <title><?= $modoCuenta ? 'Crear cuenta de médico' : 'Registrar médico' ?> - Clínica Vida Salud</title>
     <link rel="stylesheet" href="css/admin.css">
     <style>
         :root {
@@ -18,6 +21,7 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
             --bg-main: <?= htmlspecialchars($colores['bg_main'] ?? '#F8FAFC') ?>;
         }
         .sidebar { background-color: var(--sidebar-bg) !important; }
+        .campo input:disabled { background: #F8FAFC; color: #475569; opacity: 1; }
     </style>
 </head>
 <body>
@@ -32,13 +36,22 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
         </header>
 
         <div class="content-body">
-            <h1 class="page-title">Registro de un nuevo médico</h1>
+            <h1 class="page-title"><?= $modoCuenta ? 'Crear cuenta de un médico' : 'Registro de un nuevo médico' ?></h1>
 
             <?php if (!empty($mensajeError)): ?>
                 <div class="alert-box alert-err"><?= htmlspecialchars($mensajeError) ?></div>
             <?php endif; ?>
+            <?php if ($modoCuenta): ?>
+                <p class="hint" style="margin-bottom:14px">
+                    Los datos personales y profesionales ya están registrados y se muestran de solo lectura.
+                    Complete únicamente los datos de la cuenta de usuario.
+                </p>
+            <?php endif; ?>
 
             <form action="index.php?route=medicos_guardar" method="POST">
+                <?php if ($modoCuenta): ?>
+                    <input type="hidden" name="id_medico_existente" value="<?= $idMedicoCuenta ?>">
+                <?php endif; ?>
                 <div class="panel-box panel-azul">
                     <div class="panel-header"><h4>Llene los datos</h4></div>
                     <div class="panel-body">
@@ -46,15 +59,15 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
 
                             <div class="campo col-3">
                                 <label for="nombres">Nombres *</label>
-                                <input type="text" id="nombres" name="nombres" required value="<?= $v('nombres') ?>">
+                                <input type="text" id="nombres" name="nombres" required <?= $bloquear ?> value="<?= $v('nombres') ?>">
                             </div>
                             <div class="campo col-3">
                                 <label for="apellidos">Apellidos *</label>
-                                <input type="text" id="apellidos" name="apellidos" required value="<?= $v('apellidos') ?>">
+                                <input type="text" id="apellidos" name="apellidos" required <?= $bloquear ?> value="<?= $v('apellidos') ?>">
                             </div>
                             <div class="campo col-3">
                                 <label for="ci">CI *</label>
-                                <input type="text" id="ci" name="ci" required
+                                <input type="text" id="ci" name="ci" required <?= $bloquear ?>
                                        pattern="[0-9A-Za-z-]{5,20}"
                                        title="Entre 5 y 20 caracteres (números, letras o guion)"
                                        value="<?= $v('ci') ?>">
@@ -62,11 +75,11 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
                             </div>
                             <div class="campo col-3">
                                 <label for="registro_profesional">Registro profesional *</label>
-                                <input type="text" id="registro_profesional" name="registro_profesional" required value="<?= $v('registro_profesional') ?>">
+                                <input type="text" id="registro_profesional" name="registro_profesional" required <?= $bloquear ?> value="<?= $v('registro_profesional') ?>">
                             </div>
                             <div class="campo col-3">
                                 <label for="telefono">Teléfono *</label>
-                                <input type="text" id="telefono" name="telefono" required value="<?= $v('telefono') ?>">
+                                <input type="text" id="telefono" name="telefono" required <?= $bloquear ?> value="<?= $v('telefono') ?>">
                             </div>
 
                             <div class="campo col-3">
@@ -96,6 +109,7 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
                                             <label class="esp-item">
                                                 <input type="checkbox" name="especialidades[]"
                                                        value="<?= (int)$e['id_especialidad'] ?>"
+                                                       <?= $bloquear ?>
                                                        <?= in_array((int)$e['id_especialidad'], $marcadas, true) ? 'checked' : '' ?>>
                                                 <span><?= htmlspecialchars($e['nombre']) ?></span>
                                             </label>
@@ -107,8 +121,8 @@ $marcadas = array_map('intval', $old['especialidades'] ?? []);
                         </div>
 
                         <div class="form-acciones">
-                            <a href="index.php?route=medicos" class="btn btn-sec">Cancelar</a>
-                            <button type="submit" class="btn btn-main">Registrar médico</button>
+                            <a href="<?= $modoCuenta ? 'index.php?route=medico_ver&id_medico=' . $idMedicoCuenta : 'index.php?route=medicos' ?>" class="btn btn-sec">Cancelar</a>
+                            <button type="submit" class="btn btn-main"><?= $modoCuenta ? 'Crear cuenta' : 'Registrar médico' ?></button>
                         </div>
                     </div>
                 </div>

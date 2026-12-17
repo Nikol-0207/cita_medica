@@ -176,10 +176,56 @@ class MedicoController {
     public function crear() {
         Permisos::exigir('medicos.gestionar');
 
-        $colores        = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $mensajeError = $_SESSION['mensaje_error'] ?? null;
+        $old          = $_SESSION['old'] ?? [];
+
+        // Si llega un id_medico, se reutiliza este mismo formulario para
+        // crear únicamente la cuenta de usuario de un médico ya registrado.
+        $idMedicoCuenta = ctype_digit($_GET['id_medico'] ?? '') ? (int)$_GET['id_medico'] : 0;
+        $modoCuenta     = false;
         $especialidades = $this->model->especialidadesActivas();
-        $mensajeError   = $_SESSION['mensaje_error'] ?? null;
-        $old            = $_SESSION['old'] ?? [];
+
+        if ($idMedicoCuenta > 0) {
+            $this->exigirCreadorCuenta();
+
+            $medico = $this->model->obtenerDetalle($idMedicoCuenta);
+            if (!$medico) {
+                $_SESSION['mensaje_error'] = "El médico solicitado no existe.";
+                header("Location: index.php?route=medicos");
+                exit;
+            }
+            if (!empty($medico['id_cuenta_usuario']) || !empty($medico['usuario'])) {
+                $_SESSION['mensaje_error'] = "Ese médico ya tiene una cuenta de usuario vinculada.";
+                header("Location: index.php?route=medico_ver&id_medico=" . $idMedicoCuenta);
+                exit;
+            }
+
+            $modoCuenta     = true;
+            $especialidades = $this->model->especialidadesParaEditar($idMedicoCuenta);
+            $asignadas      = array_map('intval', array_column($this->model->especialidadesDe($idMedicoCuenta), 'id_especialidad'));
+
+            $old = [
+                'nombres'              => $medico['nombres'] ?? '',
+                'apellidos'            => $medico['apellidos'] ?? '',
+                'ci'                   => $medico['ci'] ?? '',
+                'registro_profesional' => $medico['registro_profesional'] ?? '',
+                'telefono'             => $medico['telefono'] ?? '',
+                'correo'               => $medico['correo'] ?? '',
+                'usuario_nombre'       => '',
+                'especialidades'       => $asignadas,
+            ];
+
+            // Si viene de un intento con error, conserva lo escrito en la cuenta.
+            if (is_array($_SESSION['old'] ?? null)) {
+                $prev = $_SESSION['old'];
+                $old['usuario_nombre'] = (string)($prev['usuario_nombre'] ?? '');
+                $old['correo'] = array_key_exists('correo', $prev)
+                    ? (string)$prev['correo']
+                    : (string)($medico['correo'] ?? '');
+            }
+        }
+
         unset($_SESSION['mensaje_error'], $_SESSION['old']);
 
         require_once __DIR__ . '/../views/medicos/crear.php';
@@ -190,6 +236,15 @@ class MedicoController {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header("Location: index.php?route=medicos_crear");
             exit;
+        }
+
+        // Mismo formulario reutilizado para crear la cuenta de un médico ya
+        // registrado: solo se validan y guardan los datos de la cuenta.
+        $idMedicoExistente = ctype_digit($_POST['id_medico_existente'] ?? '')
+            ? (int)$_POST['id_medico_existente'] : 0;
+        if ($idMedicoExistente > 0) {
+            $this->guardarCuentaMedico($idMedicoExistente);
+            return;
         }
 
         $d = [
@@ -283,6 +338,93 @@ class MedicoController {
             $_SESSION['old'] = $d;
             header("Location: index.php?route=medicos_crear");
         }
+        exit;
+    }
+
+    /** Solo administrador y recepcionista pueden crear cuentas de usuario. */
+    private function exigirCreadorCuenta() {
+        if (!Permisos::puedeCrearCuenta()) {
+            $_SESSION['mensaje_error'] = "Solo el administrador o el recepcionista pueden crear cuentas de usuario.";
+            $destino = Permisos::inicio();
+            if ($destino === ($_GET['route'] ?? '')) {
+                $destino = 'perfil';
+            }
+            header("Location: index.php?route=" . $destino);
+            exit;
+        }
+    }
+
+    /**
+     * Crea solo la cuenta de usuario para un médico ya registrado (sin
+     * cuenta). Se reutiliza el formulario de registro de médico.
+     */
+    private function guardarCuentaMedico($idMedico) {
+        $this->exigirCreadorCuenta();
+
+        $medico = $this->model->obtenerDetalle($idMedico);
+        if (!$medico) {
+            $_SESSION['mensaje_error'] = "El médico solicitado no existe.";
+            header("Location: index.php?route=medicos");
+            exit;
+        }
+
+        $volver = "index.php?route=medico_ver&id_medico=" . (int)$idMedico;
+        if (!empty($medico['id_cuenta_usuario']) || !empty($medico['usuario'])) {
+            $_SESSION['mensaje_error'] = "Ese médico ya tiene una cuenta de usuario vinculada.";
+            header("Location: " . $volver);
+            exit;
+        }
+
+        $usuario = trim($_POST['usuario_nombre'] ?? '');
+        $correo  = trim($_POST['correo'] ?? '');
+        $pass    = $_POST['password'] ?? '';
+        $pass2   = $_POST['password_confirmar'] ?? '';
+        $errores = [];
+
+        if (strlen($usuario) < 3) {
+            $errores[] = "El nombre de usuario debe tener al menos 3 caracteres.";
+        } elseif ($this->model->existeNombreCuenta($usuario)) {
+            $errores[] = "Ese nombre de usuario ya está en uso.";
+        }
+
+        if ($correo === '') {
+            $errores[] = "Para crear la cuenta, el correo es obligatorio.";
+        } elseif (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+            $errores[] = "El correo electrónico no es válido.";
+        } elseif ($this->model->existeCorreoCuenta($correo, (int)$medico['id_persona'])) {
+            $errores[] = "Ya existe otra persona con ese correo electrónico.";
+        }
+
+        if (strlen($pass) < 8) {
+            $errores[] = "La contraseña debe tener al menos 8 caracteres.";
+        } elseif ($pass !== $pass2) {
+            $errores[] = "La verificación de la contraseña no coincide.";
+        }
+
+        if ($errores) {
+            $_SESSION['mensaje_error'] = implode(' ', $errores);
+            $_SESSION['old'] = ['usuario_nombre' => $usuario, 'correo' => $correo];
+            header("Location: index.php?route=medicos_crear&id_medico=" . (int)$idMedico);
+            exit;
+        }
+
+        try {
+            $this->model->crearCuentaParaMedico(
+                (int)$idMedico,
+                $usuario,
+                $correo,
+                password_hash($pass, PASSWORD_DEFAULT)
+            );
+            $_SESSION['mensaje_exito'] = "Cuenta de usuario creada y vinculada correctamente.";
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            $_SESSION['mensaje_error'] = "No se pudo crear la cuenta: " . $e->getMessage();
+            $_SESSION['old'] = ['usuario_nombre' => $usuario, 'correo' => $correo];
+            header("Location: index.php?route=medicos_crear&id_medico=" . (int)$idMedico);
+            exit;
+        }
+
+        header("Location: " . $volver);
         exit;
     }
 }

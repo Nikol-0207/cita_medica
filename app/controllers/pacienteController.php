@@ -236,12 +236,68 @@ class PacienteController {
         exit;
     }
 
-         public function crear() {
+    public function crear() {
         Permisos::exigir('pacientes.crear');
 
         $colores      = (new Configuracion())->getColoresPersonalizados();
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         $old          = $_SESSION['old'] ?? [];
+
+        // Si llega un id_paciente, se reutiliza este mismo formulario para
+        // crear únicamente la cuenta de usuario de un paciente ya registrado.
+        $idPacienteCuenta = ctype_digit($_GET['id_paciente'] ?? '') ? (int)$_GET['id_paciente'] : 0;
+        $modoCuenta       = false;
+
+        if ($idPacienteCuenta > 0) {
+            $this->exigirCreadorCuenta();
+
+            $paciente = $this->model->obtenerDetalle($idPacienteCuenta);
+            if (!$paciente) {
+                $_SESSION['mensaje_error'] = "El paciente solicitado no existe.";
+                header("Location: index.php?route=pacientes");
+                exit;
+            }
+            if (!empty($paciente['id_cuenta_usuario']) || !empty($paciente['usuario'])) {
+                $_SESSION['mensaje_error'] = "Ese paciente ya tiene una cuenta de usuario vinculada.";
+                header("Location: index.php?route=paciente_ver&id_paciente=" . $idPacienteCuenta);
+                exit;
+            }
+
+            $modoCuenta = true;
+            $contactos  = $this->model->contactosEmergencia($idPacienteCuenta);
+            $contacto   = $contactos[0] ?? ['nombre' => '', 'parentesco' => '', 'telefono' => ''];
+
+            $old = [
+                'nombres'            => $paciente['nombres'] ?? '',
+                'apellidos'          => $paciente['apellidos'] ?? '',
+                'ci'                 => $paciente['ci'] ?? '',
+                'nro_seguro'         => $paciente['nro_seguro'] ?? '',
+                'fecha_nacimiento'   => !empty($paciente['fecha_nacimiento'])
+                    ? substr((string)$paciente['fecha_nacimiento'], 0, 10) : '',
+                'sexo'               => $paciente['sexo'] ?? '',
+                'telefono'           => $paciente['telefono'] ?? '',
+                'correo'             => $paciente['correo'] ?? '',
+                'direccion'          => $paciente['direccion'] ?? '',
+                'tipo_sangre'        => $paciente['tipo_sangre'] ?? '',
+                'alergias'           => $paciente['alergias'] ?? '',
+                'observaciones'      => $paciente['observaciones'] ?? '',
+                'contacto_nombre'    => $contacto['nombre'] ?? '',
+                'contacto_parentesco'=> $contacto['parentesco'] ?? '',
+                'contacto_telefono'  => $contacto['telefono'] ?? '',
+                'crear_cuenta'       => '1',
+                'usuario_nombre'     => '',
+            ];
+
+            // Si viene de un intento con error, conserva lo escrito en la cuenta.
+            if (is_array($_SESSION['old'] ?? null)) {
+                $prev = $_SESSION['old'];
+                $old['usuario_nombre'] = (string)($prev['usuario_nombre'] ?? '');
+                $old['correo'] = array_key_exists('correo', $prev)
+                    ? (string)$prev['correo']
+                    : (string)($paciente['correo'] ?? '');
+            }
+        }
+
         unset($_SESSION['mensaje_error'], $_SESSION['old']);
 
         require_once __DIR__ . '/../views/pacientes/crear.php';
@@ -252,6 +308,15 @@ class PacienteController {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         header("Location: index.php?route=pacientes_crear");
         exit;
+    }
+
+    // Mismo formulario reutilizado para crear la cuenta de un paciente ya
+    // registrado: solo se validan y guardan los datos de la cuenta.
+    $idPacienteExistente = ctype_digit($_POST['id_paciente_existente'] ?? '')
+        ? (int)$_POST['id_paciente_existente'] : 0;
+    if ($idPacienteExistente > 0) {
+        $this->guardarCuentaPaciente($idPacienteExistente);
+        return;
     }
 
     $campos = ['nombres', 'apellidos', 'ci', 'nro_seguro', 'fecha_nacimiento', 'sexo', 'telefono',
@@ -381,6 +446,93 @@ class PacienteController {
         header("Location: index.php?route=pacientes_crear");
     }
     exit;
+    }
+
+    /** Solo administrador y recepcionista pueden crear cuentas de usuario. */
+    private function exigirCreadorCuenta() {
+        if (!Permisos::puedeCrearCuenta()) {
+            $_SESSION['mensaje_error'] = "Solo el administrador o el recepcionista pueden crear cuentas de usuario.";
+            $destino = Permisos::inicio();
+            if ($destino === ($_GET['route'] ?? '')) {
+                $destino = 'perfil';
+            }
+            header("Location: index.php?route=" . $destino);
+            exit;
+        }
+    }
+
+    /**
+     * Crea solo la cuenta de usuario para un paciente ya registrado (sin
+     * cuenta). Se reutiliza el formulario de registro de paciente.
+     */
+    private function guardarCuentaPaciente($idPaciente) {
+        $this->exigirCreadorCuenta();
+
+        $paciente = $this->model->obtenerDetalle($idPaciente);
+        if (!$paciente) {
+            $_SESSION['mensaje_error'] = "El paciente solicitado no existe.";
+            header("Location: index.php?route=pacientes");
+            exit;
+        }
+
+        $volver = "index.php?route=paciente_ver&id_paciente=" . (int)$idPaciente;
+        if (!empty($paciente['id_cuenta_usuario']) || !empty($paciente['usuario'])) {
+            $_SESSION['mensaje_error'] = "Ese paciente ya tiene una cuenta de usuario vinculada.";
+            header("Location: " . $volver);
+            exit;
+        }
+
+        $usuario = trim($_POST['usuario_nombre'] ?? '');
+        $correo  = trim($_POST['correo'] ?? '');
+        $pass    = $_POST['password'] ?? '';
+        $pass2   = $_POST['password_confirmar'] ?? '';
+        $errores = [];
+
+        if (strlen($usuario) < 3) {
+            $errores[] = "El nombre de usuario debe tener al menos 3 caracteres.";
+        } elseif ($this->model->existeNombreCuenta($usuario)) {
+            $errores[] = "Ese nombre de usuario ya está en uso.";
+        }
+
+        if ($correo === '') {
+            $errores[] = "Para crear la cuenta, el correo es obligatorio.";
+        } elseif (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+            $errores[] = "El correo electrónico no es válido.";
+        } elseif ($this->model->existeCorreoCuenta($correo, (int)$paciente['id_persona'])) {
+            $errores[] = "Ya existe otra persona con ese correo electrónico.";
+        }
+
+        if (strlen($pass) < 8) {
+            $errores[] = "La contraseña debe tener al menos 8 caracteres.";
+        } elseif ($pass !== $pass2) {
+            $errores[] = "La verificación de la contraseña no coincide.";
+        }
+
+        if ($errores) {
+            $_SESSION['mensaje_error'] = implode(' ', $errores);
+            $_SESSION['old'] = ['usuario_nombre' => $usuario, 'correo' => $correo];
+            header("Location: index.php?route=pacientes_crear&id_paciente=" . (int)$idPaciente);
+            exit;
+        }
+
+        try {
+            $this->model->crearCuentaParaPaciente(
+                (int)$idPaciente,
+                $usuario,
+                $correo,
+                password_hash($pass, PASSWORD_DEFAULT)
+            );
+            $_SESSION['mensaje_exito'] = "Cuenta de usuario creada y vinculada correctamente.";
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            $_SESSION['mensaje_error'] = "No se pudo crear la cuenta: " . $e->getMessage();
+            $_SESSION['old'] = ['usuario_nombre' => $usuario, 'correo' => $correo];
+            header("Location: index.php?route=pacientes_crear&id_paciente=" . (int)$idPaciente);
+            exit;
+        }
+
+        header("Location: " . $volver);
+        exit;
     }
     
 }

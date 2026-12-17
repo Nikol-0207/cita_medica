@@ -36,6 +36,11 @@ class Permisos {
         return stripos(self::normalizar($_SESSION['user_role'] ?? ''), 'recepc') !== false;
     }
 
+    /** Crear cuentas de usuario: solo administrador y recepcionista. */
+    public static function puedeCrearCuenta() {
+        return self::esAdministrador() || self::esRecepcionista();
+    }
+
     /** Lee de la BD los permisos del rol del usuario y los guarda en la sesión. */
     public static function cargar() {
         $_SESSION['permisos'] = [];

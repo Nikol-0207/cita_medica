@@ -114,6 +114,13 @@ if ($editable && !$contactos) {
                                 <label>Cuenta de usuario</label>
                                 <input type="text" readonly
                                        value="<?= !empty($paciente['usuario']) ? htmlspecialchars($paciente['usuario']) : 'Sin cuenta vinculada' ?>">
+                                <?php if (empty($paciente['usuario']) && Permisos::puedeCrearCuenta()): ?>
+                                    <a href="index.php?route=pacientes_crear&id_paciente=<?= (int)$paciente['id_paciente'] ?>"
+                                       class="btn btn-main"
+                                       style="margin-top:8px;display:inline-block;padding:7px 12px;font-size:13px">
+                                        + Crear cuenta
+                                    </a>
+                                <?php endif; ?>
                             </div>
 
                             <div class="campo col-6">

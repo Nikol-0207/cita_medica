@@ -77,6 +77,13 @@ $fechaLegible = function ($fecha) {
                                 <label>Cuenta de usuario</label>
                                 <input type="text" readonly
                                        value="<?= !empty($medico['usuario']) ? htmlspecialchars($medico['usuario']) : 'Sin cuenta vinculada' ?>">
+                                <?php if (empty($medico['usuario']) && Permisos::puedeCrearCuenta()): ?>
+                                    <a href="index.php?route=medicos_crear&id_medico=<?= (int)$medico['id_medico'] ?>"
+                                       class="btn btn-main"
+                                       style="margin-top:8px;display:inline-block;padding:7px 12px;font-size:13px">
+                                        + Crear cuenta
+                                    </a>
+                                <?php endif; ?>
                             </div>
 
                             <div class="campo col-6">
