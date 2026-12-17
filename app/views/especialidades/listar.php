@@ -9,7 +9,7 @@ $attr = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Especialidades - Clínica Vida Salud</title>
-    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/admin.css?v=20261217-1">
     <style>
         :root {
             --primary: <?= $attr($colores['primary'] ?? '#0D9488') ?>;

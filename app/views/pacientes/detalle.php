@@ -31,7 +31,7 @@ if ($editable && !$contactos) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Información del paciente - Clínica Vida Salud</title>
-    <link rel="stylesheet" href="css/admin.css">
+    <link rel="stylesheet" href="css/admin.css?v=20261217-1">
     <style>
         :root {
             --primary: <?= htmlspecialchars($colores['primary'] ?? '#0D9488') ?>;
