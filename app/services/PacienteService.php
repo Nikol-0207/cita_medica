@@ -133,7 +133,7 @@ class PacienteService {
     }
 
     /**
-     * Ficha completa para la pantalla "Ver información": datos personales,
+     * Ficha completa para la pantalla "Historial médico": datos personales,
      * información médica y datos de la cuenta (si tiene una vinculada).
      */
     public function obtenerDetalle($idPaciente) {
@@ -169,8 +169,50 @@ class PacienteService {
             'correo_cuenta'              => $p['correo'],
             'tipo_sangre'                => $info['tipo_sangre'] ?? null,
             'alergias'                   => $info['alergias'] ?? null,
+            'enfermedades_cronicas'      => $info['enfermedades_cronicas'] ?? null,
+            'medicamentos'               => $info['medicamentos'] ?? null,
+            'antecedentes'               => $info['antecedentes'] ?? null,
             'fecha_actualizacion_medica' => $info['fecha_actualizacion'] ?? null,
         ];
+    }
+
+    /**
+     * Convierte lo guardado en `antecedentes` a una lista de entradas.
+     * Acepta el formato nuevo (JSON) y el texto plano de versiones anteriores.
+     */
+    public function parsearAntecedentes($valor) {
+        $valor = trim((string)$valor);
+        if ($valor === '') {
+            return [];
+        }
+
+        $datos = json_decode($valor, true);
+        if (is_array($datos)) {
+            $lista = [];
+            foreach ($datos as $item) {
+                if (is_array($item)) {
+                    $descripcion = trim((string)($item['descripcion'] ?? ''));
+                    $tiempo      = trim((string)($item['tiempo'] ?? ''));
+                } else {
+                    $descripcion = trim((string)$item);
+                    $tiempo      = '';
+                }
+                if ($descripcion !== '' || $tiempo !== '') {
+                    $lista[] = ['descripcion' => $descripcion, 'tiempo' => $tiempo];
+                }
+            }
+            return $lista;
+        }
+
+        // Texto plano heredado: cada línea se muestra como un antecedente.
+        $lista = [];
+        foreach (preg_split('/\r\n|\r|\n/', $valor) as $linea) {
+            $linea = trim($linea);
+            if ($linea !== '') {
+                $lista[] = ['descripcion' => $linea, 'tiempo' => ''];
+            }
+        }
+        return $lista;
     }
 
     /** Contactos de emergencia registrados para el paciente. */
@@ -248,12 +290,18 @@ class PacienteService {
                 $this->infoMedicaModel->crear(
                     $idPaciente,
                     $d['tipo_sangre'],
-                    $nul($d['alergias'])
+                    $nul($d['alergias']),
+                    $nul($d['enfermedades_cronicas'] ?? ''),
+                    $nul($d['medicamentos'] ?? ''),
+                    $nul($d['antecedentes'] ?? '')
                 );
             } else {
                 $this->infoMedicaModel->actualizarPorPaciente($idPaciente, [
-                    'tipo_sangre' => $d['tipo_sangre'],
-                    'alergias'    => $nul($d['alergias']),
+                    'tipo_sangre'           => $d['tipo_sangre'],
+                    'alergias'              => $nul($d['alergias']),
+                    'enfermedades_cronicas' => $nul($d['enfermedades_cronicas'] ?? ''),
+                    'medicamentos'          => $nul($d['medicamentos'] ?? ''),
+                    'antecedentes'          => $nul($d['antecedentes'] ?? ''),
                 ]);
             }
 
@@ -471,7 +519,10 @@ class PacienteService {
             $this->infoMedicaModel->crear(
                 $idPaciente,
                 $d['tipo_sangre'],
-                $nul($d['alergias'])
+                $nul($d['alergias']),
+                $nul($d['enfermedades_cronicas'] ?? ''),
+                $nul($d['medicamentos'] ?? ''),
+                $nul($d['antecedentes'] ?? '')
             );
 
             if ($d['contacto_nombre'] !== '') {

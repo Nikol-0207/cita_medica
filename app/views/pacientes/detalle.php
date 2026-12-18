@@ -21,6 +21,20 @@ $sangre   = is_array($old) ? ($old['tipo_sangre'] ?? '') : ($paciente['tipo_sang
 $ro       = $editable ? '' : 'readonly';
 $dis      = $editable ? '' : 'disabled';
 
+$antecedentes = $antecedentes ?? [];
+if (is_array($old) && array_key_exists('antecedentes_lista', $old)) {
+    $antecedentes = $old['antecedentes_lista'];
+}
+$antecedentes = is_array($antecedentes) ? array_values(array_map(function ($a) {
+    if (is_array($a)) {
+        return [
+            'descripcion' => (string)($a['descripcion'] ?? ''),
+            'tiempo'      => (string)($a['tiempo'] ?? ''),
+        ];
+    }
+    return ['descripcion' => (string)$a, 'tiempo' => ''];
+}, $antecedentes)) : [];
+
 if ($editable && !$contactos) {
     $contactos = [['nombre' => '', 'parentesco' => '', 'telefono' => '']];
 }
@@ -30,7 +44,7 @@ if ($editable && !$contactos) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Información del paciente - Clínica Vida Salud</title>
+    <title>Historial médico - Clínica Vida Salud</title>
     <link rel="stylesheet" href="css/admin.css?v=20261217-1">
     <style>
         :root {
@@ -55,6 +69,108 @@ if ($editable && !$contactos) {
             padding: 12px 14px; border-radius: 4px; color: #475569;
             font-size: 13px; margin-bottom: 18px;
         }
+        .antecedentes-card {
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            background: #fff;
+            padding: 16px 20px 12px;
+        }
+        .antecedentes-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #EEF2F7;
+        }
+        .antecedentes-titulo {
+            display: block;
+            font-size: 15px;
+            font-weight: 700;
+            color: #1E293B;
+        }
+        .antecedentes-sub {
+            margin: 4px 0 0;
+            font-size: 12px;
+            color: #94A3B8;
+        }
+        .antecedentes-count {
+            min-width: 28px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 14px;
+            background: #E6F4F1;
+            color: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .antecedentes-lista { margin-top: 2px; }
+        .antecedente-fila {
+            display: grid;
+            grid-template-columns: 38px minmax(0, 1fr) 190px auto;
+            gap: 10px;
+            align-items: center;
+            padding: 9px 0;
+            border-bottom: 1px solid #F1F5F9;
+        }
+        .antecedente-fila:last-child { border-bottom: 0; }
+        .antecedente-num {
+            color: #94A3B8;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+        .antecedente-desc, .antecedente-tiempo {
+            width: 100%;
+            border: 1px solid #D1D5DB;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-size: 13px;
+        }
+        .antecedente-tiempo { text-align: right; }
+        .antecedente-texto {
+            font-size: 14px;
+            color: #334155;
+            word-break: break-word;
+        }
+        .antecedente-tiempo-texto {
+            text-align: right;
+            font-size: 13px;
+            color: #64748B;
+            white-space: nowrap;
+        }
+        .antecedentes-vacio {
+            color: #94A3B8;
+            font-size: 13px;
+            padding: 12px 0 0;
+            margin: 0;
+        }
+        .antecedentes-acciones {
+            margin-top: 8px;
+            padding-top: 10px;
+            border-top: 1px solid #EEF2F7;
+            text-align: right;
+        }
+        .btn-antecedente {
+            background: none;
+            border: 0;
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            padding: 4px 0;
+        }
+        .btn-antecedente:hover { text-decoration: underline; }
+        .quitar-antecedente { padding: 7px 10px; font-size: 12px; white-space: nowrap; }
+        @media (max-width: 760px) {
+            .antecedente-fila { grid-template-columns: 28px minmax(0, 1fr); }
+            .antecedente-fila .antecedente-tiempo,
+            .antecedente-fila .antecedente-tiempo-texto,
+            .antecedente-fila .quitar-antecedente { grid-column: 2; }
+            .antecedente-tiempo, .antecedente-tiempo-texto { text-align: left; }
+        }
     </style>
 </head>
 <body>
@@ -69,7 +185,7 @@ if ($editable && !$contactos) {
         </header>
 
         <div class="content-body">
-            <h1 class="page-title">Información del paciente</h1>
+            <h1 class="page-title">Historial médico</h1>
 
             <?php if (!empty($mensajeExito)): ?>
                 <div class="alert-box alert-ok">✓ <?= htmlspecialchars($mensajeExito) ?></div>
@@ -200,6 +316,57 @@ if ($editable && !$contactos) {
                                 <input type="text" id="alergias" name="alergias" placeholder="Ninguna" <?= $ro ?>
                                        value="<?= $v('alergias', $paciente['alergias'] ?? '') ?>">
                             </div>
+                            <div class="campo col-6">
+                                <label for="enfermedades_cronicas">Enfermedades crónicas</label>
+                                <textarea id="enfermedades_cronicas" name="enfermedades_cronicas" rows="2"
+                                          placeholder="Ninguna" <?= $ro ?>><?= $v('enfermedades_cronicas', $paciente['enfermedades_cronicas'] ?? '') ?></textarea>
+                            </div>
+                            <div class="campo col-6">
+                                <label for="medicamentos">Medicamentos</label>
+                                <textarea id="medicamentos" name="medicamentos" rows="2"
+                                          placeholder="Ninguno" <?= $ro ?>><?= $v('medicamentos', $paciente['medicamentos'] ?? '') ?></textarea>
+                            </div>
+                            <div class="campo col-12">
+                                <div class="antecedentes-card">
+                                    <div class="antecedentes-head">
+                                        <div>
+                                            <span class="antecedentes-titulo">Antecedentes patológicos</span>
+                                            <p class="antecedentes-sub">Enfermedades previas y tratamientos médico-quirúrgicos</p>
+                                        </div>
+                                        <span class="antecedentes-count" id="antecedentes-count"><?= count($antecedentes) ?></span>
+                                    </div>
+
+                                    <div class="antecedentes-lista" id="lista-antecedentes">
+                                        <?php foreach ($antecedentes as $i => $a): ?>
+                                            <div class="antecedente-fila">
+                                                <span class="antecedente-num"><?= str_pad((string)($i + 1), 2, '0', STR_PAD_LEFT) ?></span>
+                                                <?php if ($editable): ?>
+                                                    <input type="text" class="antecedente-desc" name="antecedente_descripcion[]"
+                                                           placeholder="Ej. Diabetes Mellitus"
+                                                           value="<?= htmlspecialchars($a['descripcion'], ENT_QUOTES) ?>">
+                                                    <input type="text" class="antecedente-tiempo" name="antecedente_tiempo[]"
+                                                           placeholder="Ej. Hace 3 años"
+                                                           value="<?= htmlspecialchars($a['tiempo'], ENT_QUOTES) ?>">
+                                                    <button type="button" class="btn btn-danger quitar-antecedente">Quitar</button>
+                                                <?php else: ?>
+                                                    <span class="antecedente-texto"><?= htmlspecialchars($a['descripcion']) ?></span>
+                                                    <span class="antecedente-tiempo-texto"><?= htmlspecialchars($a['tiempo']) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+
+                                    <p class="antecedentes-vacio" id="antecedentes-vacio" <?= $antecedentes ? 'hidden' : '' ?>>
+                                        Sin antecedentes registrados.
+                                    </p>
+
+                                    <?php if ($editable): ?>
+                                        <div class="antecedentes-acciones">
+                                            <button type="button" class="btn-antecedente" id="agregar-antecedente">Agregar antecedente</button>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
                             <div class="campo col-12">
                                 <label>Última actualización de la información médica</label>
                                 <input type="text" readonly
@@ -290,6 +457,76 @@ if ($editable && !$contactos) {
         var fila = boton.closest('.contacto-fila');
         if (fila) { fila.remove(); }
     });
+})();
+
+(function () {
+    var lista    = document.getElementById('lista-antecedentes');
+    var agregar  = document.getElementById('agregar-antecedente');
+    var vacio    = document.getElementById('antecedentes-vacio');
+    var contador = document.getElementById('antecedentes-count');
+    if (!lista || !agregar) { return; }
+
+    function actualizar() {
+        var filas = lista.querySelectorAll('.antecedente-fila');
+        Array.prototype.forEach.call(filas, function (fila, i) {
+            var num = fila.querySelector('.antecedente-num');
+            if (num) {
+                num.textContent = ('0' + (i + 1)).slice(-2);
+            }
+        });
+        if (contador) { contador.textContent = filas.length; }
+        if (vacio) { vacio.hidden = filas.length > 0; }
+    }
+
+    function crearFila() {
+        var fila = document.createElement('div');
+        fila.className = 'antecedente-fila';
+
+        var num = document.createElement('span');
+        num.className = 'antecedente-num';
+        fila.appendChild(num);
+
+        var desc = document.createElement('input');
+        desc.type = 'text';
+        desc.className = 'antecedente-desc';
+        desc.name = 'antecedente_descripcion[]';
+        desc.placeholder = 'Ej. Diabetes Mellitus';
+        fila.appendChild(desc);
+
+        var tiempo = document.createElement('input');
+        tiempo.type = 'text';
+        tiempo.className = 'antecedente-tiempo';
+        tiempo.name = 'antecedente_tiempo[]';
+        tiempo.placeholder = 'Ej. Hace 3 años';
+        fila.appendChild(tiempo);
+
+        var quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'btn btn-danger quitar-antecedente';
+        quitar.textContent = 'Quitar';
+        fila.appendChild(quitar);
+
+        return fila;
+    }
+
+    agregar.addEventListener('click', function () {
+        lista.appendChild(crearFila());
+        actualizar();
+        var campos = lista.querySelectorAll('.antecedente-desc');
+        if (campos.length) { campos[campos.length - 1].focus(); }
+    });
+
+    lista.addEventListener('click', function (e) {
+        var boton = e.target.closest('.quitar-antecedente');
+        if (!boton) { return; }
+        var fila = boton.closest('.antecedente-fila');
+        if (fila) {
+            fila.remove();
+            actualizar();
+        }
+    });
+
+    actualizar();
 })();
 </script>
 <?php endif; ?>

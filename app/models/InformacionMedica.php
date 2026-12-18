@@ -55,17 +55,23 @@ class InformacionMedica {
         return $filas;
     }
 
-    public function crear($idPaciente, $tipoSangre = null, $alergias = null) {
+    public function crear($idPaciente, $tipoSangre = null, $alergias = null,
+                          $enfermedadesCronicas = null, $medicamentos = null,
+                          $antecedentes = null) {
         $stmt = $this->db->prepare(
             "INSERT INTO informacion_medica
-                    (id_paciente, tipo_sangre, alergias, fecha_actualizacion)
-             VALUES (:id, :sangre, :alergias, NOW())
+                    (id_paciente, tipo_sangre, alergias, enfermedades_cronicas,
+                     medicamentos, antecedentes, fecha_actualizacion)
+             VALUES (:id, :sangre, :alergias, :cronicas, :medicamentos, :antecedentes, NOW())
              RETURNING id_info_medica"
         );
         $stmt->execute([
-            ':id'       => (int)$idPaciente,
-            ':sangre'   => $tipoSangre,
-            ':alergias' => $alergias,
+            ':id'           => (int)$idPaciente,
+            ':sangre'       => $tipoSangre,
+            ':alergias'     => $alergias,
+            ':cronicas'     => $enfermedadesCronicas,
+            ':medicamentos' => $medicamentos,
+            ':antecedentes' => $antecedentes,
         ]);
         return (int)$stmt->fetchColumn();
     }

@@ -53,7 +53,7 @@ class PacienteController {
     }
 
     // ----------------------------------------------------------------
-    // VER INFORMACIÓN DEL PACIENTE
+    // HISTORIAL MÉDICO DEL PACIENTE
     // ----------------------------------------------------------------
     public function ver() {
         Permisos::exigir('pacientes.ver');
@@ -85,6 +85,7 @@ class PacienteController {
         }
 
         $contactos   = $this->model->contactosEmergencia($id);
+        $antecedentes = $this->model->parsearAntecedentes($paciente['antecedentes'] ?? null);
         $puedeEditar = Permisos::esAdministrador() || Permisos::esRecepcionista();
         $old         = $_SESSION['old'] ?? null;
         unset($_SESSION['old']);
@@ -136,10 +137,43 @@ class PacienteController {
             'observaciones'    => trim($_POST['observaciones'] ?? ''),
             'tipo_sangre'      => trim($_POST['tipo_sangre'] ?? ''),
             'alergias'         => trim($_POST['alergias'] ?? ''),
+            'enfermedades_cronicas' => trim($_POST['enfermedades_cronicas'] ?? ''),
+            'medicamentos'     => trim($_POST['medicamentos'] ?? ''),
         ];
 
         $errores   = [];
         $contactos = [];
+
+        // Antecedentes patológicos: llegan como descripción + tiempo de evolución.
+        $antecedentes           = [];
+        $antecedentesFormulario = [];
+        $descripcionesA         = $_POST['antecedente_descripcion'] ?? [];
+        $tiemposA               = $_POST['antecedente_tiempo'] ?? [];
+        if (is_array($descripcionesA) && is_array($tiemposA)) {
+            $total = max(count($descripcionesA), count($tiemposA));
+            for ($i = 0; $i < $total; $i++) {
+                $descripcion = trim((string)($descripcionesA[$i] ?? ''));
+                $tiempo      = trim((string)($tiemposA[$i] ?? ''));
+                if ($descripcion === '' && $tiempo === '') {
+                    continue;
+                }
+                $antecedentesFormulario[] = [
+                    'descripcion' => $descripcion,
+                    'tiempo'      => $tiempo,
+                ];
+                if ($descripcion === '') {
+                    $errores[] = "Indica la descripción de cada antecedente patológico.";
+                    continue;
+                }
+                $antecedentes[] = [
+                    'descripcion' => $descripcion,
+                    'tiempo'      => $tiempo,
+                ];
+            }
+        }
+        $d['antecedentes'] = $antecedentes
+            ? json_encode($antecedentes, JSON_UNESCAPED_UNICODE)
+            : '';
 
         // Contactos de emergencia: llegan como tres arrays paralelos.
         $nombresC     = $_POST['contacto_nombre'] ?? [];
@@ -218,6 +252,7 @@ class PacienteController {
             $_SESSION['mensaje_error'] = implode(' ', $errores);
             $_SESSION['old'] = $d;
             $_SESSION['old']['contactos'] = $contactos;
+            $_SESSION['old']['antecedentes_lista'] = $antecedentesFormulario;
             header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
             exit;
         }
@@ -231,6 +266,7 @@ class PacienteController {
             $_SESSION['mensaje_error'] = "No se pudo actualizar al paciente: " . $e->getMessage();
             $_SESSION['old'] = $d;
             $_SESSION['old']['contactos'] = $contactos;
+            $_SESSION['old']['antecedentes_lista'] = $antecedentesFormulario;
             header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
         }
         exit;

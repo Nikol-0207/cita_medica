@@ -117,7 +117,7 @@ $hayFiltros = $hayFiltros ?? false;
                                         </td>
                                         <td>
                                             <a href="index.php?route=paciente_ver&id_paciente=<?= (int)$p['id_paciente'] ?>"
-                                               class="btn-editar">Ver información</a>
+                                               class="btn-editar">Historial médico</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
