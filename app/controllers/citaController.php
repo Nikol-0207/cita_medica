@@ -64,6 +64,19 @@ class CitaController {
         $hayFiltros = ($estado !== '' || $fecha !== '' || $busqueda !== ''
                        || (!$esMedico && $medico > 0));
 
+        // Agenda semanal propia del médico (solo su horario y sus citas).
+        $agendaSemanal = null;
+        $semanaParam   = trim($_GET['semana'] ?? '');
+        if ($semanaParam !== '') {
+            $dSem = DateTime::createFromFormat('Y-m-d', $semanaParam);
+            if (!$dSem || $dSem->format('Y-m-d') !== $semanaParam) {
+                $semanaParam = '';
+            }
+        }
+        if ($esMedico) {
+            $agendaSemanal = (new HorarioService())->agendaSemanalMedico($medico, $semanaParam);
+        }
+
         $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         require_once __DIR__ . '/../helpers/Paginador.php';
 

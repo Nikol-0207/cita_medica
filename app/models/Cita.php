@@ -111,6 +111,27 @@ class Cita {
         return $stmt->fetchAll();
     }
 
+    /**
+     * Citas de un médico dentro de un rango de fechas. Se excluyen las
+     * canceladas porque esa hora volvió a quedar libre.
+     */
+    public function listarPorMedicoRango($idMedico, $desde, $hasta) {
+        $stmt = $this->db->prepare(
+            "SELECT id_cita, codigo, id_paciente, fecha, hora_inicio, hora_fin, estado
+               FROM cita
+              WHERE id_medico = :med
+                AND fecha BETWEEN :desde AND :hasta
+                AND estado <> 'Cancelada'
+              ORDER BY fecha ASC, hora_inicio ASC, id_cita ASC"
+        );
+        $stmt->execute([
+            ':med'   => (int)$idMedico,
+            ':desde' => $desde,
+            ':hasta' => $hasta,
+        ]);
+        return $stmt->fetchAll();
+    }
+
     public function listarNoCanceladas() {
         return $this->db->query(
             "SELECT id_cita, id_horario, hora_inicio, hora_fin

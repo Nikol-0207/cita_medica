@@ -4,6 +4,7 @@ require_once __DIR__ . '/../models/Horario.php';
 require_once __DIR__ . '/../models/Medico.php';
 require_once __DIR__ . '/../models/MedicoEspecialidad.php';
 require_once __DIR__ . '/../models/Persona.php';
+require_once __DIR__ . '/../models/Paciente.php';
 require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../models/Cita.php';
 
@@ -18,6 +19,7 @@ class HorarioService {
     private $medicoModel;
     private $medicoEspecialidadModel;
     private $personaModel;
+    private $pacienteModel;
     private $especialidadModel;
     private $citaModel;
 
@@ -27,6 +29,7 @@ class HorarioService {
         $this->medicoModel             = new Medico();
         $this->medicoEspecialidadModel = new MedicoEspecialidad();
         $this->personaModel            = new Persona();
+        $this->pacienteModel           = new Paciente();
         $this->especialidadModel       = new Especialidad();
         $this->citaModel               = new Cita();
     }
@@ -394,6 +397,83 @@ class HorarioService {
             return $cmp !== 0 ? $cmp : strcasecmp((string)$a['apellidos'], (string)$b['apellidos']);
         });
         return $filas;
+    }
+
+    /**
+     * Agenda semanal de un solo médico: sus horarios activos (bloques de
+     * disponibilidad) más las citas no canceladas de la semana elegida
+     * (bloques de horas reservadas).
+     *
+     * $fechaSemana es cualquier fecha Y-m-d de la semana; si no se indica
+     * se usa la semana actual. La semana corre de lunes a domingo.
+     */
+    public function agendaSemanalMedico($idMedico, $fechaSemana = '') {
+        $idMedico = (int)$idMedico;
+
+        $fechaRef = trim((string)$fechaSemana);
+        $ts = $fechaRef !== '' ? strtotime($fechaRef) : false;
+        if ($ts === false) {
+            $ts = time();
+        }
+        $dow     = (int)date('N', $ts);
+        $lunes   = date('Y-m-d', strtotime('-' . ($dow - 1) . ' days', $ts));
+        $domingo = date('Y-m-d', strtotime('+6 days', strtotime($lunes)));
+
+        if ($idMedico <= 0) {
+            $calendario = Horario::armarCalendario([]);
+            $calendario['lunes']    = $lunes;
+            $calendario['domingo']  = $domingo;
+            $calendario['horarios'] = [];
+            $calendario['citas']    = [];
+            return $calendario;
+        }
+
+        $horarios = $this->listar([
+            'medico'       => $idMedico,
+            'estado'       => 'Activo',
+            'vigente'      => true,
+            'medicoActivo' => true,
+        ]);
+
+        $citasRaw = $this->citaModel->listarPorMedicoRango($idMedico, $lunes, $domingo);
+
+        $pacientes = [];
+        if ($citasRaw) {
+            $idsPac = array_values(array_unique(array_map(
+                fn($c) => (int)$c['id_paciente'],
+                $citasRaw
+            )));
+            $pacientes = $this->pacienteModel->obtenerPorIds($idsPac);
+            $personas  = $this->personaModel->obtenerPorIds(array_column($pacientes, 'id_persona'));
+        } else {
+            $personas = [];
+        }
+
+        $citas = [];
+        foreach ($citasRaw as $c) {
+            $pa = $pacientes[(int)$c['id_paciente']] ?? null;
+            $pp = $pa ? ($personas[(int)$pa['id_persona']] ?? null) : null;
+            $numeroDia = (int)date('N', strtotime($c['fecha']));
+
+            $citas[] = [
+                'id_cita'      => (int)$c['id_cita'],
+                'codigo'       => $c['codigo'],
+                'fecha'        => $c['fecha'],
+                'dia_semana'   => Horario::diaANombre($numeroDia),
+                'hora_inicio'  => $c['hora_inicio'],
+                'hora_fin'     => $c['hora_fin'],
+                'estado'       => $c['estado'],
+                'paciente'     => $pp ? trim($pp['nombres'] . ' ' . $pp['apellidos']) : 'Paciente',
+                'paciente_ci'  => $pp['ci'] ?? '',
+            ];
+        }
+
+        $calendario = Horario::armarCalendario($horarios, $citas);
+        $calendario['lunes']    = $lunes;
+        $calendario['domingo']  = $domingo;
+        $calendario['horarios'] = $horarios;
+        $calendario['citas']    = $citas;
+        return $calendario;
     }
 
     /** Especialidades activas que al menos tienen un horario de atención. */

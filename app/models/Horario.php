@@ -167,15 +167,20 @@ class Horario {
 
     /**
      * Convierte los horarios en una grilla semanal:
-     *   filas  = tramos de una hora (08:00 - 09:00, ...)
-     *   dias   = Lunes ... Domingo
-     *   celdas = [indiceDia][indiceFila] => items (doctor, especialidad, rango)
+     *   filas      = tramos de una hora (08:00 - 09:00, ...)
+     *   dias       = Lunes ... Domingo
+     *   celdas     = [indiceDia][indiceFila] => items (doctor, especialidad, rango)
+     *   reservadas = [indiceDia][indiceFila] => citas que ocupan esa hora
      * Si un horario abarca 08:00-10:00, ocupa las filas 08:00-09:00 y 09:00-10:00.
+     *
+     * Las citas son opcionales y ya deben traer dia_semana (nombre), hora_inicio,
+     * hora_fin y los datos que se quieran mostrar. Así la agenda de un médico
+     * reutiliza la misma grilla del dashboard y colorea distinto lo reservado.
      */
-    public static function armarCalendario(array $horarios) {
+    public static function armarCalendario(array $horarios, array $citas = []) {
         $dias  = self::dias();
-        $vacio = ['filas' => [], 'dias' => $dias, 'celdas' => [], 'doctores' => []];
-        if (!$horarios) {
+        $vacio = ['filas' => [], 'dias' => $dias, 'celdas' => [], 'reservadas' => [], 'doctores' => []];
+        if (!$horarios && !$citas) {
             return $vacio;
         }
 
@@ -184,6 +189,10 @@ class Horario {
         foreach ($horarios as $h) {
             $min = min($min, self::aMinutos($h['hora_inicio']));
             $max = max($max, self::aMinutos($h['hora_fin']));
+        }
+        foreach ($citas as $c) {
+            $min = min($min, self::aMinutos($c['hora_inicio']));
+            $max = max($max, self::aMinutos($c['hora_fin']));
         }
 
         $ini = intdiv($min, 60) * 60;
@@ -239,9 +248,32 @@ class Horario {
             }
         }
 
+        $reservadas = [];
+        foreach ($citas as $c) {
+            $d = array_search($c['dia_semana'], $dias, true);
+            if ($d === false) {
+                continue;
+            }
+
+            $hi = self::aMinutos($c['hora_inicio']);
+            $hf = self::aMinutos($c['hora_fin']);
+
+            foreach ($filas as $i => $f) {
+                if ($hi < $f['fin'] && $hf > $f['ini']) {
+                    $reservadas[$d][$i][] = $c;
+                }
+            }
+        }
+
         uasort($doctores, fn($a, $b) => strcasecmp($a['nombre'], $b['nombre']));
 
-        return ['filas' => $filas, 'dias' => $dias, 'celdas' => $celdas, 'doctores' => $doctores];
+        return [
+            'filas'      => $filas,
+            'dias'       => $dias,
+            'celdas'     => $celdas,
+            'reservadas' => $reservadas,
+            'doctores'   => $doctores,
+        ];
     }
 
     /** '08:30:00' -> 510 */
