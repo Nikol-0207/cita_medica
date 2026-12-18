@@ -44,7 +44,7 @@ class BitacoraAccesoService {
             );
             $equipo = self::detectarEquipo();
 
-            return $this->bitacoraModel->registrar([
+            $datos = [
                 'id_cuenta_usuario' => $cuenta ? (int)$cuenta['id_cuenta_usuario'] : null,
                 'usuario'           => (string)($cuenta['nombre_usuario']
                                             ?? $datosLogin['nombre']
@@ -59,7 +59,19 @@ class BitacoraAccesoService {
                 'sistema_operativo' => $equipo['sistema_operativo'],
                 'navegador'         => $equipo['navegador'],
                 'user_agent'        => $equipo['user_agent'],
-            ]);
+            ];
+
+            try {
+                return $this->bitacoraModel->registrar($datos);
+            } catch (Throwable $e) {
+                if (!self::esErrorEsquema($e)) {
+                    throw $e;
+                }
+                // La tabla no existe o pertenece a una versión anterior:
+                // se repara el esquema y se reintenta una sola vez.
+                $this->bitacoraModel->asegurarEsquema();
+                return $this->bitacoraModel->registrar($datos);
+            }
         } catch (Throwable $e) {
             error_log('Bitácora de acceso: no se pudo registrar el acceso: ' . $e->getMessage());
             return false;
@@ -99,12 +111,38 @@ class BitacoraAccesoService {
             }
         }
 
+        if ($error === null) {
+            try {
+                $registros = $this->bitacoraModel->listar($filtros);
+            } catch (Throwable $e) {
+                if (!self::esErrorEsquema($e)) {
+                    throw $e;
+                }
+                // La tabla no existe o tiene columnas de una versión anterior:
+                // se repara el esquema y se reintenta una sola vez.
+                $this->bitacoraModel->asegurarEsquema();
+                $registros = $this->bitacoraModel->listar($filtros);
+            }
+        } else {
+            $registros = $this->bitacoraModel->listar([]);
+        }
+
         return [
-            'registros' => $this->bitacoraModel->listar($filtros),
+            'registros' => $registros,
             'desde'     => $error === null ? $desdeOriginal : '',
             'hasta'     => $error === null ? $hastaOriginal : '',
             'error'     => $error,
         ];
+    }
+
+    /** ¿El error se debe a que falta la tabla o alguna columna de la bitácora? */
+    private static function esErrorEsquema(Throwable $e) {
+        $codigo = (string)$e->getCode();
+        if ($codigo === '42P01' || $codigo === '42703') {
+            return true;
+        }
+        return stripos($e->getMessage(), 'bitacora_acceso') !== false
+            || stripos($e->getMessage(), 'no existe la relación') !== false;
     }
 
     /** Valida una fecha Y-m-d real; devuelve null si está vacía o es inválida. */

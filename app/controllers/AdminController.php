@@ -127,11 +127,8 @@ class AdminController {
             $error     = $resultado['error'];
         } catch (Throwable $e) {
             error_log('Bitácora de acceso: ' . $e->getMessage());
-            $esTablaFaltante = (string)$e->getCode() === '42P01'
-                || stripos($e->getMessage(), 'bitacora_acceso') !== false;
-            $error = $esTablaFaltante
-                ? 'La tabla de la bitácora de acceso aún no existe. Ejecuta sql/2026-12-18_bitacora_acceso.sql en la base de datos.'
-                : 'No se pudo consultar la bitácora de acceso. Intenta nuevamente.';
+            $error = 'No se pudo consultar la bitácora de acceso. '
+                . 'Detalle: ' . trim($e->getMessage());
         }
 
         $pag       = Paginador::cortar($bitacora);

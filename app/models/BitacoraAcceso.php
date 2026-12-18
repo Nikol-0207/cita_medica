@@ -11,6 +11,61 @@ class BitacoraAcceso {
         $this->db = Database::getConnection();
     }
 
+    /**
+     * Crea la tabla si no existe y agrega las columnas que falten cuando
+     * en la base ya existe una versión anterior de `bitacora_acceso`.
+     * Solo opera sobre esta tabla.
+     */
+    public function asegurarEsquema() {
+        $this->db->exec(
+            "CREATE TABLE IF NOT EXISTS bitacora_acceso (
+                id_acceso          BIGSERIAL PRIMARY KEY,
+                id_cuenta_usuario  INT REFERENCES cuenta_usuario(id_cuenta_usuario) ON DELETE SET NULL,
+                usuario            VARCHAR(60)  NOT NULL,
+                nombre_completo    VARCHAR(200),
+                rol                VARCHAR(60),
+                correo             VARCHAR(150),
+                ci                 VARCHAR(20),
+                fecha_acceso       TIMESTAMP    NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/La_Paz'),
+                ip                 VARCHAR(45),
+                tipo_dispositivo   VARCHAR(30),
+                sistema_operativo  VARCHAR(80),
+                navegador          VARCHAR(100),
+                user_agent         TEXT
+            )"
+        );
+
+        $columnas = [
+            'id_acceso'         => 'BIGSERIAL',
+            'id_cuenta_usuario' => 'INT',
+            'usuario'           => 'VARCHAR(60)',
+            'nombre_completo'   => 'VARCHAR(200)',
+            'rol'               => 'VARCHAR(60)',
+            'correo'            => 'VARCHAR(150)',
+            'ci'                => 'VARCHAR(20)',
+            'fecha_acceso'      => "TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'America/La_Paz')",
+            'ip'                => 'VARCHAR(45)',
+            'tipo_dispositivo'  => 'VARCHAR(30)',
+            'sistema_operativo' => 'VARCHAR(80)',
+            'navegador'         => 'VARCHAR(100)',
+            'user_agent'        => 'TEXT',
+        ];
+        foreach ($columnas as $columna => $tipo) {
+            $this->db->exec(
+                "ALTER TABLE bitacora_acceso ADD COLUMN IF NOT EXISTS {$columna} {$tipo}"
+            );
+        }
+
+        $this->db->exec(
+            "CREATE INDEX IF NOT EXISTS idx_bitacora_acceso_fecha
+                ON bitacora_acceso (fecha_acceso DESC, id_acceso DESC)"
+        );
+        $this->db->exec(
+            "CREATE INDEX IF NOT EXISTS idx_bitacora_acceso_cuenta
+                ON bitacora_acceso (id_cuenta_usuario)"
+        );
+    }
+
     /** Inserta un acceso y devuelve su id. */
     public function registrar(array $d) {
         $stmt = $this->db->prepare(
