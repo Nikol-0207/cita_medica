@@ -115,6 +115,22 @@ $iconoEquipo = function ($tipo) {
             font-weight: 600;
             white-space: nowrap;
         }
+        .badge-evento {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+        .badge-evento-login {
+            background: #DCFCE7;
+            color: #166534;
+        }
+        .badge-evento-logout {
+            background: #FEE2E2;
+            color: #991B1B;
+        }
         .bitacora-equipo {
             white-space: nowrap;
         }
@@ -201,6 +217,7 @@ $iconoEquipo = function ($tipo) {
                                 <tr>
                                     <th style="width:46px">#</th>
                                     <th style="width:125px">Fecha y hora</th>
+                                    <th>Evento</th>
                                     <th>Quién accedió</th>
                                     <th>Rol</th>
                                     <th>Equipo</th>
@@ -217,6 +234,7 @@ $iconoEquipo = function ($tipo) {
                                         $usuario     = trim((string)($a['usuario'] ?? ''));
                                         $nombre      = trim((string)($a['nombre_completo'] ?? ''));
                                         $quien       = $nombre !== '' ? $nombre : ($usuario !== '' ? $usuario : '—');
+                                        $evento      = strtolower(trim((string)($a['tipo_evento'] ?? ''))) ?: 'login';
                                         $ci          = trim((string)($a['ci'] ?? ''));
                                         $correo      = trim((string)($a['correo'] ?? ''));
                                         $rol         = trim((string)($a['rol'] ?? ''));
@@ -235,6 +253,9 @@ $iconoEquipo = function ($tipo) {
                                         <td>
                                             <strong><?= $attr($fecha) ?></strong><br>
                                             <span class="muted"><?= $attr($hora) ?></span>
+                                        </td>
+                                        <td>
+                                            <span class="badge-evento badge-evento-<?= $attr($evento) ?>"><?= $attr($evento) ?></span>
                                         </td>
                                         <td class="bitacora-usuario">
                                             <strong><?= $attr($quien) ?></strong>

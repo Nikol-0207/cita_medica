@@ -27,11 +27,16 @@ class BitacoraAccesoService {
      * Registra un acceso. Nunca interrumpe el login si la tabla aún no
      * fue creada: el error queda en el log del servidor.
      *
-     * @param int   $idCuenta    cuenta que inició sesión
-     * @param array $datosLogin  datos devueltos por el autenticador
+     * @param int    $idCuenta    cuenta que inició o cerró sesión
+     * @param array  $datosLogin  datos devueltos por el autenticador
+     * @param string $tipoEvento  'login' para ingreso, 'logout' para cierre
      */
-    public function registrarAcceso($idCuenta, array $datosLogin = []) {
+    public function registrarAcceso($idCuenta, array $datosLogin = [], $tipoEvento = 'login') {
         try {
+            $tipoEvento = strtolower(trim((string)$tipoEvento));
+            if (!in_array($tipoEvento, ['login', 'logout'], true)) {
+                $tipoEvento = 'login';
+            }
             $idCuenta = (int)$idCuenta;
             $cuenta   = null;
             $persona  = null;
@@ -55,6 +60,7 @@ class BitacoraAccesoService {
 
             $datos = [
                 'id_cuenta_usuario' => $cuenta ? (int)$cuenta['id_cuenta_usuario'] : null,
+                'tipo_evento'       => $tipoEvento,
                 'usuario'           => (string)($cuenta['nombre_usuario']
                                             ?? $datosLogin['nombre']
                                             ?? 'Desconocido'),

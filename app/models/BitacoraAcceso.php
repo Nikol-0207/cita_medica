@@ -23,6 +23,7 @@ class BitacoraAcceso {
             "CREATE TABLE IF NOT EXISTS bitacora_acceso (
                 id_acceso          BIGSERIAL PRIMARY KEY,
                 id_cuenta_usuario  INT REFERENCES cuenta_usuario(id_cuenta_usuario) ON DELETE SET NULL,
+                tipo_evento        VARCHAR(20)   NOT NULL DEFAULT 'login',
                 usuario            TEXT          NOT NULL,
                 nombre_completo    TEXT,
                 rol                TEXT,
@@ -47,6 +48,7 @@ class BitacoraAcceso {
         $objetivo = [
             'id_acceso'         => ['add' => 'BIGSERIAL', 'tipo' => 'entero'],
             'id_cuenta_usuario' => ['add' => 'INT',       'tipo' => 'entero'],
+            'tipo_evento'       => ['add' => "VARCHAR(20) NOT NULL DEFAULT 'login'", 'tipo' => 'texto'],
             'usuario'           => ['add' => 'TEXT',      'tipo' => 'texto'],
             'nombre_completo'   => ['add' => 'TEXT',      'tipo' => 'texto'],
             'rol'               => ['add' => 'TEXT',      'tipo' => 'texto'],
@@ -106,6 +108,17 @@ class BitacoraAcceso {
             }
         }
 
+        // Los registros anteriores solo se creaban al iniciar sesión, así que
+        // un tipo de evento vacío corresponde a un ingreso.
+        $this->db->exec(
+            "UPDATE bitacora_acceso
+                SET tipo_evento = 'login'
+              WHERE tipo_evento IS NULL OR TRIM(tipo_evento) = ''"
+        );
+        $this->db->exec(
+            "ALTER TABLE bitacora_acceso ALTER COLUMN tipo_evento SET DEFAULT 'login'"
+        );
+
         // Columnas heredadas que no usamos: si eran obligatorias y sin valor
         // por defecto, bloquearían todos los INSERT. Se dejan opcionales para
         // conservar los registros anteriores.
@@ -163,16 +176,17 @@ class BitacoraAcceso {
     public function registrar(array $d) {
         $stmt = $this->db->prepare(
             "INSERT INTO bitacora_acceso
-                (id_cuenta_usuario, usuario, nombre_completo, rol, correo, ci,
+                (id_cuenta_usuario, tipo_evento, usuario, nombre_completo, rol, correo, ci,
                  fecha_acceso, ip, tipo_dispositivo, sistema_operativo, navegador, user_agent)
              VALUES
-                (:id_cuenta, :usuario, :nombre, :rol, :correo, :ci,
+                (:id_cuenta, :tipo_evento, :usuario, :nombre, :rol, :correo, :ci,
                  :fecha, :ip, :dispositivo, :so, :navegador, :user_agent)
              RETURNING id_acceso"
         );
         $stmt->execute([
             ':id_cuenta'   => isset($d['id_cuenta_usuario']) && $d['id_cuenta_usuario'] !== null
                                 ? (int)$d['id_cuenta_usuario'] : null,
+            ':tipo_evento' => (string)($d['tipo_evento'] ?? 'login'),
             ':usuario'     => (string)$d['usuario'],
             ':nombre'      => $d['nombre_completo'] ?? null,
             ':rol'         => $d['rol'] ?? null,
@@ -193,7 +207,7 @@ class BitacoraAcceso {
      * Filtros opcionales: fecha_desde (Y-m-d, inclusiva) y fecha_hasta (Y-m-d, inclusiva).
      */
     public function listar(array $filtros = []) {
-        $sql    = "SELECT id_acceso, id_cuenta_usuario, usuario, nombre_completo, rol,
+        $sql    = "SELECT id_acceso, id_cuenta_usuario, tipo_evento, usuario, nombre_completo, rol,
                           correo, ci, fecha_acceso, ip, tipo_dispositivo,
                           sistema_operativo, navegador, user_agent
                      FROM bitacora_acceso

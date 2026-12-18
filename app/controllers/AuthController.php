@@ -37,7 +37,8 @@ class AuthController {
                 // Registra quién accede, cuándo y desde qué equipo.
                 (new BitacoraAccesoService())->registrarAcceso(
                     (int)$usuario['id_cuenta_usuario'],
-                    $usuario
+                    $usuario,
+                    'login'
                 );
 
                 header("Location: index.php?route=" . Permisos::inicio());
@@ -79,6 +80,16 @@ class AuthController {
     }
 
     public function logout() {
+        if (isset($_SESSION['user_id'])) {
+            (new BitacoraAccesoService())->registrarAcceso(
+                (int)$_SESSION['user_id'],
+                [
+                    'nombre' => $_SESSION['user_name'] ?? null,
+                    'rol'    => $_SESSION['user_role'] ?? null,
+                ],
+                'logout'
+            );
+        }
         session_destroy();
         header("Location: index.php?route=home");
         exit;
