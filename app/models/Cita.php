@@ -242,8 +242,7 @@ class Cita {
             $sql = "UPDATE cita
                        SET estado = 'Atendida', fecha_actualizacion = NOW()
                      WHERE id_cita = :id
-                       AND estado IN ('Confirmada', 'No asistió')
-                       AND ((fecha + hora_inicio) AT TIME ZONE 'America/La_Paz') <= NOW()";
+                       AND estado IN ('Confirmada', 'No asistió')";
             $params = [':id' => (int)$idCita];
             if ($idMedico > 0) {
                 $sql .= " AND id_medico = :med";
@@ -294,7 +293,14 @@ class Cita {
         if ($idPaciente > 0 && (int)$cita['id_paciente'] !== (int)$idPaciente) {
             return 'no_existe';
         }
-        if (!in_array($cita['estado'], ['Pendiente', 'Confirmada'], true)) {
+        // El paciente solo puede cancelar su propia cita mientras esté
+        // programada (Pendiente); una vez confirmada, solo el personal puede
+        // cancelarla. El personal administrativo puede cancelar Pendiente o
+        // Confirmada antes de que empiece.
+        $estadosPermitidos = ((int)$idPaciente > 0)
+            ? ['Pendiente']
+            : ['Pendiente', 'Confirmada'];
+        if (!in_array($cita['estado'], $estadosPermitidos, true)) {
             return 'estado';
         }
         if (strtotime($cita['fecha'] . ' ' . $cita['hora_inicio']) <= time()) {

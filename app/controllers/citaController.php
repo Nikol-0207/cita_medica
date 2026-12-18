@@ -84,8 +84,12 @@ class CitaController {
         $medicos      = $this->model->medicosActivos();
         $estados      = Cita::estados();
         $puedeCrear   = Permisos::tiene('citas.reservar');
-        $puedeConfirmar = Permisos::tiene('citas.gestionar');
-        $puedeCancelar  = Permisos::tiene(['citas.gestionar', 'citas.reservar']);
+        $esPersonal   = Permisos::esAdministrador() || Permisos::esRecepcionista();
+        // Confirmar y cancelar en nombre del paciente es exclusivo del
+        // personal (admin/recepcionista); el paciente solo cancela lo suyo.
+        $puedeConfirmar = $esPersonal && Permisos::tiene('citas.gestionar');
+        $puedeCancelar  = !$esMedico && ($esPersonal || Permisos::esPaciente())
+            && Permisos::tiene(['citas.gestionar', 'citas.reservar']);
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
@@ -359,6 +363,11 @@ class CitaController {
     // ----------------------------------------------------------------
     public function confirmar() {
         Permisos::exigir('citas.gestionar');
+        if (!Permisos::esAdministrador() && !Permisos::esRecepcionista()) {
+            $_SESSION['mensaje_error'] = "Solo el administrador o la recepcionista pueden confirmar citas.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header("Location: index.php?route=citas");
             exit;
@@ -406,8 +415,8 @@ class CitaController {
             if ($ok) {
                 $_SESSION['mensaje_exito'] = "La cita se marcó como Atendida.";
             } else {
-                $_SESSION['mensaje_error'] = "No se pudo marcar como Atendida: la cita no es suya, "
-                    . "no está Confirmada o en «No asistió», o su hora aún no ha comenzado.";
+                $_SESSION['mensaje_error'] = "No se pudo marcar como Atendida: la cita no es suya "
+                    . "o no está Confirmada.";
             }
         } catch (Throwable $e) {
             error_log($e->getMessage());
@@ -464,6 +473,11 @@ class CitaController {
     // ----------------------------------------------------------------
     public function cancelar() {
         Permisos::exigir(['citas.gestionar', 'citas.reservar']);
+        if (!Permisos::esAdministrador() && !Permisos::esRecepcionista() && !Permisos::esPaciente()) {
+            $_SESSION['mensaje_error'] = "No tiene permiso para cancelar citas.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header("Location: index.php?route=citas");
             exit;
@@ -507,7 +521,9 @@ class CitaController {
                     . "quedó registrada como «No asistió» y ya no se puede cancelar.";
                 break;
             case 'estado':
-                $_SESSION['mensaje_error'] = "Solo se pueden cancelar citas en estado Pendiente o Confirmada.";
+                $_SESSION['mensaje_error'] = Permisos::esPaciente()
+                    ? "Solo puede cancelar su cita mientras esté Programada (Pendiente)."
+                    : "Solo se pueden cancelar citas en estado Pendiente o Confirmada.";
                 break;
             case 'pasada':
                 $_SESSION['mensaje_error'] = "Ya pasó la fecha y hora de atención: la cita ya no se puede cancelar.";

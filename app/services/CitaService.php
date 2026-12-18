@@ -171,6 +171,7 @@ class CitaService {
             $filas[] = [
                 'id_cita'           => $c['id_cita'],
                 'codigo'            => $c['codigo'],
+                'id_paciente'       => (int)$c['id_paciente'],
                 'fecha'             => $c['fecha'],
                 'hora_inicio'       => $c['hora_inicio'],
                 'hora_fin'          => $c['hora_fin'],
@@ -259,7 +260,7 @@ class CitaService {
         return $this->citaModel->marcarInasistenciasVencidas($idPaciente);
     }
 
-    /** El médico marca como Atendida una cita Confirmada o "No asistió". */
+    /** El médico marca como Atendida una cita Confirmada (o corrige «No asistió»). */
     public function marcarAtendida($idCita, $idMedico = 0) {
         return $this->citaModel->marcarAtendida($idCita, $idMedico);
     }

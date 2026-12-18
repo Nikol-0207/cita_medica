@@ -22,6 +22,11 @@ $hayFiltros = $hayFiltros ?? false;
         .filtro-busqueda input[type="text"] {
             padding: 7px 10px; border: 1px solid #D1D5DB; border-radius: 6px; font-size: 13px; min-width: 220px;
         }
+        .badge-programada { background: #DBEAFE; color: #1E3A8A; }
+        .badge-confirmada { background: #CCFBF1; color: #115E59; }
+        .badge-atendida   { background: #DCFCE7; color: #166534; }
+        .badge-cancelada  { background: #FFE4E6; color: #9F1239; }
+        .badge-no-asistio { background: #FEF3C7; color: #92400E; }
     </style>
 </head>
 <body>
@@ -71,11 +76,77 @@ $hayFiltros = $hayFiltros ?? false;
                     <?php if (empty($pacientes)): ?>
                         <p class="placeholder-text">
                             <?php if ($hayFiltros): ?>
-                                No hay pacientes que coincidan con "<?= htmlspecialchars($busqueda) ?>".
+                                No hay <?= $esMedico ? 'citas' : 'pacientes' ?> que coincidan con "<?= htmlspecialchars($busqueda) ?>".
                             <?php else: ?>
-                                <?= $esMedico ? 'Todavía no tiene pacientes con citas registradas.' : 'Aún no hay pacientes registrados.' ?>
+                                <?= $esMedico ? 'Todavía no tiene citas con pacientes registradas.' : 'Aún no hay pacientes registrados.' ?>
                             <?php endif; ?>
                         </p>
+                    <?php elseif ($esMedico): ?>
+                        <?php
+                            $claseCita = function ($e) {
+                                $e = strtr(mb_strtolower((string)$e), [
+                                    'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n',
+                                ]);
+                                return 'badge-estado badge-' . str_replace(' ', '-', $e);
+                            };
+                        ?>
+                        <div class="tabla-wrap">
+                        <table class="tabla">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Código</th>
+                                    <th>Nombre</th>
+                                    <th>CI</th>
+                                    <th>Especialidad</th>
+                                    <th>Hora</th>
+                                    <th>Estado de cita</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($pacientes as $i => $c): ?>
+                                    <?php
+                                        $estadoCita = ($c['estado'] ?? '') === 'Pendiente'
+                                            ? 'Programada'
+                                            : (string)($c['estado'] ?? '');
+                                        $claseEstadoCita = $estadoCita === 'Programada'
+                                            ? 'badge-estado badge-programada'
+                                            : $claseCita($estadoCita);
+                                        $horaInicio = substr((string)($c['hora_inicio'] ?? ''), 0, 5);
+                                        $horaFin    = substr((string)($c['hora_fin'] ?? ''), 0, 5);
+                                        $horaCita   = $horaInicio !== '' && $horaFin !== ''
+                                            ? $horaInicio . ' - ' . $horaFin
+                                            : $horaInicio;
+                                    ?>
+                                    <tr>
+                                        <td><?= (int)$pag['desde'] + $i ?></td>
+                                        <td><?= htmlspecialchars($c['paciente_codigo'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars(trim(($c['paciente_nombres'] ?? '') . ' ' . ($c['paciente_apellidos'] ?? ''))) ?></td>
+                                        <td><?= htmlspecialchars($c['paciente_ci'] ?? '') ?></td>
+                                        <td><?= htmlspecialchars($c['especialidad'] ?? '—') ?></td>
+                                        <td><?= htmlspecialchars($horaCita) ?></td>
+                                        <td>
+                                            <span class="<?= $claseEstadoCita ?>">
+                                                <?= htmlspecialchars($estadoCita) ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <a href="index.php?route=paciente_ver&id_paciente=<?= (int)($c['id_paciente'] ?? 0) ?>"
+                                               class="btn-editar">Historial médico</a>
+                                            <?php if (($c['estado'] ?? '') === 'Confirmada'): ?>
+                                                <form action="index.php?route=citas_atender" method="POST" style="display:inline"
+                                                      onsubmit="return confirm('¿Marcar la cita como Atendida?');">
+                                                    <input type="hidden" name="id_cita" value="<?= (int)($c['id_cita'] ?? 0) ?>">
+                                                    <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                        </div>
                     <?php else: ?>
                         <div class="tabla-wrap">
                         <table class="tabla">
@@ -88,10 +159,6 @@ $hayFiltros = $hayFiltros ?? false;
                                     <th>Celular</th>
                                     <th>Correo</th>
                                     <th>Grupo sanguíneo</th>
-                                    <?php if ($esMedico): ?>
-                                    <th>Mis citas</th>
-                                    <th>Próxima cita</th>
-                                    <?php endif; ?>
                                     <th>Estado</th>
                                     <th>Acciones</th>
                                 </tr>
@@ -106,10 +173,6 @@ $hayFiltros = $hayFiltros ?? false;
                                         <td><?= htmlspecialchars($p['telefono']) ?></td>
                                         <td><?= htmlspecialchars($p['correo'] ?? '') ?></td>
                                         <td><?= htmlspecialchars($p['tipo_sangre'] ?? '—') ?></td>
-                                        <?php if ($esMedico): ?>
-                                        <td><?= (int)($p['total_citas'] ?? 0) ?></td>
-                                        <td><?= !empty($p['proxima_fecha']) ? date('d/m/Y', strtotime($p['proxima_fecha'])) : '—' ?></td>
-                                        <?php endif; ?>
                                         <td>
                                             <span class="badge-estado <?= $p['estado'] === 'Activo' ? 'badge-activo' : 'badge-inactivo' ?>">
                                                 <?= htmlspecialchars($p['estado']) ?>

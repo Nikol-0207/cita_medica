@@ -207,11 +207,13 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                                 $estado = $c['estado'];
                                                 $muestraConfirmar = $puedeConfirmar && $estado === 'Pendiente' && !$yaEmpezo;
                                                 $muestraCancelar  = $puedeCancelar && !$yaEmpezo
-                                                    && in_array($estado, ['Pendiente', 'Confirmada'], true);
+                                                    && ($esPaciente
+                                                        ? $estado === 'Pendiente'
+                                                        : in_array($estado, ['Pendiente', 'Confirmada'], true));
 
-                                                // El médico marca Atendida desde Confirmada o corrige
-                                                // un «No asistió» de un paciente que sí llegó.
-                                                $muestraAtender = $esMedico && $yaEmpezo
+                                                // Una vez confirmada, el médico ya puede marcarla
+                                                // como Atendida desde su agenda.
+                                                $muestraAtender = $esMedico
                                                     && in_array($estado, ['Confirmada', 'No asistió'], true);
 
                                                 // «No asistió»: el médico en sus citas vencidas sin
@@ -234,7 +236,7 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                                 <form action="index.php?route=citas_atender" method="POST" style="display:inline"
                                                       onsubmit="return confirm('¿Marcar la cita <?= htmlspecialchars($c['codigo']) ?> como Atendida?');">
                                                     <input type="hidden" name="id_cita" value="<?= (int)$c['id_cita'] ?>">
-                                                    <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Atendida</button>
+                                                    <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</button>
                                                 </form>
                                             <?php endif; ?>
 
