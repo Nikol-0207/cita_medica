@@ -1,17 +1,30 @@
+<?php
+// Espera: $colores, $coloresSistema, $tienePersonal, $ambito, $accion, $esAdmin,
+//         $mensaje, $mensajeError
+$attr         = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+$ambito       = $ambito ?? 'personal';
+$esSistema    = ($ambito === 'sistema');
+$esAdmin      = $esAdmin ?? Permisos::esAdministrador();
+$accion       = $accion ?? ($esSistema ? 'index.php?route=configuraciones_sistema' : 'index.php?route=configuraciones');
+$tienePersonal = !empty($tienePersonal);
+$coloresSistema = $coloresSistema ?? $colores;
+$presets      = ConfiguracionService::presets();
+$tituloPagina = $esSistema ? 'Configuración del sistema' : 'Mi configuración';
+?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Configuración de Colores - Clínica Vida Salud</title>
+    <title><?= $attr($tituloPagina) ?> - Clínica Vida Salud</title>
     <link rel="stylesheet" href="css/admin.css?v=20261217-1">
     <style>
         :root {
-            --primary: <?= htmlspecialchars($colores['primary']) ?>;
-            --sidebar-bg: <?= htmlspecialchars($colores['sidebar_bg']) ?>;
-            --tertiary: <?= htmlspecialchars($colores['tertiary']) ?>;
-            --neutral: <?= htmlspecialchars($colores['neutral']) ?>;
-            --bg-main: <?= htmlspecialchars($colores['bg_main']) ?>;
+            --primary: <?= $attr($colores['primary'] ?? '#0D9488') ?>;
+            --sidebar-bg: <?= $attr($colores['sidebar_bg'] ?? '#0F172A') ?>;
+            --tertiary: <?= $attr($colores['tertiary'] ?? '#6366F1') ?>;
+            --neutral: <?= $attr($colores['neutral'] ?? '#64748B') ?>;
+            --bg-main: <?= $attr($colores['bg_main'] ?? '#F8FAFC') ?>;
         }
         .color-picker-grid {
             display: grid;
@@ -131,31 +144,73 @@
             border-color: var(--primary);
             color: #fff;
         }
+        .config-aviso {
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            line-height: 1.45;
+        }
+        .config-aviso-info {
+            background: #EFF6FF;
+            color: #1E40AF;
+            border: 1px solid #BFDBFE;
+        }
+        .config-aviso-ok {
+            background: #D1FAE5;
+            color: #065F46;
+        }
+        .config-aviso-error {
+            background: #FEE2E2;
+            color: #991B1B;
+        }
+        .config-acciones {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+        .btn-reset-colors {
+            margin-top: 25px;
+            background: #fff;
+            color: #334155;
+            border: 1px solid #CBD5E1;
+            padding: 12px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-reset-colors:hover {
+            border-color: #991B1B;
+            color: #991B1B;
+        }
+        .config-preview {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .config-preview span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #475569;
+        }
+        .config-preview i {
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            border: 1px solid #CBD5E1;
+            display: inline-block;
+        }
     </style>
 </head>
 <body>
 
 <div class="admin-wrapper">
-    <button class="btn-menu-movil" type="button" aria-label="Abrir menú" onclick="document.body.classList.toggle('menu-abierto')">☰</button>
-    <div class="overlay-menu" onclick="document.body.classList.remove('menu-abierto')"></div>
-    <aside class="sidebar" style="background-color: var(--sidebar-bg);">
-        <div class="sidebar-header">
-            <svg class="sidebar-logo-icon" viewBox="0 0 100 100" width="34" height="34">
-                <path d="M 38 18 C 38 14, 42 12, 50 12 C 58 12, 62 14, 62 18 L 66 18 C 68 18, 70 20, 70 22 L 70 26 L 30 26 L 30 22 C 30 20, 32 18, 34 18 Z" fill="var(--primary)"/>
-                <path d="M 30 22 L 18 22 C 15 22, 12 25, 12 28 L 12 88 C 12 91, 15 94, 18 94 L 72 94 C 75 94, 78 91, 78 88 L 78 72" fill="none" stroke="var(--primary)" stroke-width="4.5" stroke-linecap="round"/>
-                <path d="M 70 22 L 82 22 C 85 22, 88 25, 88 28 L 88 42" fill="none" stroke="var(--primary)" stroke-width="4.5" stroke-linecap="round"/>
-                <path d="M 68 44 C 58 35, 46 44, 46 54 C 46 68, 64 80, 68 84 C 72 80, 90 68, 90 54 C 90 44, 78 35, 68 44 Z" fill="#ffffff" stroke="#e11d48" stroke-width="4.5" stroke-linejoin="round"/>
-                <path d="M 52 64 L 62 64 L 66 57 L 72 73 L 77 64 L 95 64" fill="none" stroke="var(--neutral)" stroke-width="3.5" stroke-linecap="round"/>
-            </svg>
-            <span class="brand-text">Clínica Vida Salud</span>
-        </div>
-        <nav class="sidebar-menu">
-            <a href="index.php?route=admin" class="menu-item"><span class="icon">📊</span><span>Dashboard</span></a>
-            <a href="index.php?route=configuraciones" class="menu-item active"><span class="icon">⚙️</span><span>Configuración</span></a>
-            <a href="index.php?route=bitacora_acceso" class="menu-item"><span class="icon">📋</span><span>Bitácora de acceso</span></a>
-            <a href="index.php?route=logout" class="menu-item btn-logout"><span class="icon">🚪</span><span>Cerrar sesión</span></a>
-        </nav>
-    </aside>
+    <?php $activo = $esSistema ? 'configuraciones_sistema' : 'configuraciones'; require __DIR__ . '/../layouts/admin_sidebar.php'; ?>
 
     <main class="main-content">
         <header class="top-nav">
@@ -164,15 +219,53 @@
         </header>
 
         <div class="content-body">
-            <h1 class="page-title">Configuración</h1>
+            <h1 class="page-title"><?= $attr($tituloPagina) ?></h1>
+
             <nav class="config-tabs" aria-label="Secciones de configuración">
-                <a href="index.php?route=configuraciones" class="config-tab active" aria-current="page">🎨 Apariencia</a>
+                <a href="index.php?route=configuraciones"
+                   class="config-tab<?= !$esSistema ? ' active' : '' ?>"
+                   <?= !$esSistema ? 'aria-current="page"' : '' ?>>🎨 Mi configuración</a>
+                <?php if ($esAdmin): ?>
+                <a href="index.php?route=configuraciones_sistema"
+                   class="config-tab<?= $esSistema ? ' active' : '' ?>"
+                   <?= $esSistema ? 'aria-current="page"' : '' ?>>⚙️ Configuración del sistema</a>
                 <a href="index.php?route=bitacora_acceso" class="config-tab">📋 Bitácora de acceso</a>
+                <?php endif; ?>
             </nav>
 
             <?php if (!empty($mensaje)): ?>
-                <div style="background: #D1FAE5; color: #065F46; padding: 12px; border-radius: 6px; margin-bottom: 20px; font-weight: 500;">
-                    ✓ <?= htmlspecialchars($mensaje) ?>
+                <div class="config-aviso config-aviso-ok">✓ <?= $attr($mensaje) ?></div>
+            <?php endif; ?>
+            <?php if (!empty($mensajeError)): ?>
+                <div class="config-aviso config-aviso-error"><?= $attr($mensajeError) ?></div>
+            <?php endif; ?>
+
+            <?php if ($esSistema): ?>
+                <div class="config-aviso config-aviso-info">
+                    Estos son los colores generales del sistema. Se aplican a todas las cuentas
+                    que todavía no guardaron una configuración personal.
+                </div>
+            <?php elseif ($tienePersonal): ?>
+                <div class="config-aviso config-aviso-info">
+                    Estás usando tus colores personales. Solo afectan a tu cuenta.
+                </div>
+            <?php else: ?>
+                <div class="config-aviso config-aviso-info">
+                    Estás usando los colores del sistema. Puedes elegir tus propios colores y
+                    guardarlos solo para tu cuenta.
+                </div>
+            <?php endif; ?>
+
+            <?php if (!$esSistema): ?>
+                <div class="panel-box">
+                    <h4 style="margin-bottom: 12px; color: var(--primary);">Colores del sistema actuales</h4>
+                    <div class="config-preview">
+                        <span><i style="background: <?= $attr($coloresSistema['primary'] ?? '#0D9488') ?>"></i>Principal</span>
+                        <span><i style="background: <?= $attr($coloresSistema['sidebar_bg'] ?? '#0F172A') ?>"></i>Barra lateral</span>
+                        <span><i style="background: <?= $attr($coloresSistema['tertiary'] ?? '#6366F1') ?>"></i>Terciario</span>
+                        <span><i style="background: <?= $attr($coloresSistema['neutral'] ?? '#64748B') ?>"></i>Neutro</span>
+                        <span><i style="background: <?= $attr($coloresSistema['bg_main'] ?? '#F8FAFC') ?>"></i>Fondo</span>
+                    </div>
                 </div>
             <?php endif; ?>
 
@@ -180,24 +273,22 @@
             <div class="panel-box">
                 <h4 style="margin-bottom: 15px; color: var(--primary);">Plantillas Rápidas</h4>
                 <div class="preset-buttons">
-                    <form method="POST" style="display:inline;">
-                        <input type="hidden" name="preset" value="saludcore">
-                        <button type="submit" class="btn-preset">
-                            <span class="circle-dot" style="background: #0D9488;"></span> SaludCore (Oficial)
-                        </button>
-                    </form>
-                    <form method="POST" style="display:inline;">
-                        <input type="hidden" name="preset" value="azul">
-                        <button type="submit" class="btn-preset">
-                            <span class="circle-dot" style="background: #1565C0;"></span> Azul Médico
-                        </button>
-                    </form>
-                    <form method="POST" style="display:inline;">
-                        <input type="hidden" name="preset" value="dark">
-                        <button type="submit" class="btn-preset">
-                            <span class="circle-dot" style="background: #020617;"></span> Dark Clinic
-                        </button>
-                    </form>
+                    <?php foreach ($presets as $clave => $preset): ?>
+                        <?php
+                        $colorPreset = $preset['primary'] ?? '#0D9488';
+                        if ($clave === 'dark') {
+                            $colorPreset = $preset['sidebar_bg'] ?? '#020617';
+                        }
+                        ?>
+                        <form method="POST" action="<?= $attr($accion) ?>" style="display:inline;">
+                            <input type="hidden" name="preset" value="<?= $attr($clave) ?>">
+                            <button type="submit" class="btn-preset">
+                                <span class="circle-dot" style="background: <?= $attr($colorPreset) ?>;"></span>
+                                <?= $attr($preset['nombre'] ?? $clave) ?>
+                                <?php if ($clave === 'saludcore'): ?> (Oficial)<?php endif; ?>
+                            </button>
+                        </form>
+                    <?php endforeach; ?>
                 </div>
             </div>
 
@@ -205,20 +296,22 @@
             <div class="panel-box">
                 <h4 style="margin-bottom: 8px; color: var(--primary);">Selector Libre de Colores</h4>
                 <p style="color: #64748B; font-size: 14px; margin-bottom: 15px;">
-                    Haz clic en cada recuadro para escoger el color exacto que desees para la plataforma:
+                    <?= $esSistema
+                        ? 'Haz clic en cada recuadro para escoger los colores generales del sistema:'
+                        : 'Haz clic en cada recuadro para escoger los colores que verás en tu cuenta:' ?>
                 </p>
 
-                <form action="index.php?route=configuraciones" method="POST">
+                <form action="<?= $attr($accion) ?>" method="POST">
                     <div class="color-picker-grid">
-                        
+
                         <div class="color-item">
                             <div>
                                 <label for="primary">Color Principal (Primary)</label>
                                 <div style="font-size: 12px; color: #888;">Botones, bordes activos y logo</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-primary"><?= htmlspecialchars($colores['primary']) ?></span>
-                                <input type="color" id="primary" name="primary" value="<?= htmlspecialchars($colores['primary']) ?>" onchange="updateHex(this, 'hex-primary')">
+                                <span class="hex-code" id="hex-primary"><?= $attr($colores['primary'] ?? '#0D9488') ?></span>
+                                <input type="color" id="primary" name="primary" value="<?= $attr($colores['primary'] ?? '#0D9488') ?>" onchange="updateHex(this, 'hex-primary')">
                             </div>
                         </div>
 
@@ -228,8 +321,8 @@
                                 <div style="font-size: 12px; color: #888;">Barra lateral de navegación</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-sidebar"><?= htmlspecialchars($colores['sidebar_bg']) ?></span>
-                                <input type="color" id="sidebar_bg" name="sidebar_bg" value="<?= htmlspecialchars($colores['sidebar_bg']) ?>" onchange="updateHex(this, 'hex-sidebar')">
+                                <span class="hex-code" id="hex-sidebar"><?= $attr($colores['sidebar_bg'] ?? '#0F172A') ?></span>
+                                <input type="color" id="sidebar_bg" name="sidebar_bg" value="<?= $attr($colores['sidebar_bg'] ?? '#0F172A') ?>" onchange="updateHex(this, 'hex-sidebar')">
                             </div>
                         </div>
 
@@ -239,8 +332,8 @@
                                 <div style="font-size: 12px; color: #888;">Tarjetas de médicos y acentos</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-tertiary"><?= htmlspecialchars($colores['tertiary']) ?></span>
-                                <input type="color" id="tertiary" name="tertiary" value="<?= htmlspecialchars($colores['tertiary']) ?>" onchange="updateHex(this, 'hex-tertiary')">
+                                <span class="hex-code" id="hex-tertiary"><?= $attr($colores['tertiary'] ?? '#6366F1') ?></span>
+                                <input type="color" id="tertiary" name="tertiary" value="<?= $attr($colores['tertiary'] ?? '#6366F1') ?>" onchange="updateHex(this, 'hex-tertiary')">
                             </div>
                         </div>
 
@@ -250,8 +343,8 @@
                                 <div style="font-size: 12px; color: #888;">Subtítulos y etiquetas secundarias</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-neutral"><?= htmlspecialchars($colores['neutral']) ?></span>
-                                <input type="color" id="neutral" name="neutral" value="<?= htmlspecialchars($colores['neutral']) ?>" onchange="updateHex(this, 'hex-neutral')">
+                                <span class="hex-code" id="hex-neutral"><?= $attr($colores['neutral'] ?? '#64748B') ?></span>
+                                <input type="color" id="neutral" name="neutral" value="<?= $attr($colores['neutral'] ?? '#64748B') ?>" onchange="updateHex(this, 'hex-neutral')">
                             </div>
                         </div>
 
@@ -261,8 +354,8 @@
                                 <div style="font-size: 12px; color: #888;">Fondo del contenido principal</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-bg"><?= htmlspecialchars($colores['bg_main']) ?></span>
-                                <input type="color" id="bg_main" name="bg_main" value="<?= htmlspecialchars($colores['bg_main']) ?>" onchange="updateHex(this, 'hex-bg')">
+                                <span class="hex-code" id="hex-bg"><?= $attr($colores['bg_main'] ?? '#F8FAFC') ?></span>
+                                <input type="color" id="bg_main" name="bg_main" value="<?= $attr($colores['bg_main'] ?? '#F8FAFC') ?>" onchange="updateHex(this, 'hex-bg')">
                             </div>
                         </div>
 
@@ -272,16 +365,25 @@
                                 <div style="font-size: 12px; color: #888;">Fondo de la tarjeta 2</div>
                             </div>
                             <div class="color-input-wrapper">
-                                <span class="hex-code" id="hex-card2"><?= htmlspecialchars($colores['card_stat_2']) ?></span>
-                                <input type="color" id="card_stat_2" name="card_stat_2" value="<?= htmlspecialchars($colores['card_stat_2']) ?>" onchange="updateHex(this, 'hex-card2')">
+                                <span class="hex-code" id="hex-card2"><?= $attr($colores['card_stat_2'] ?? '#10B981') ?></span>
+                                <input type="color" id="card_stat_2" name="card_stat_2" value="<?= $attr($colores['card_stat_2'] ?? '#10B981') ?>" onchange="updateHex(this, 'hex-card2')">
                             </div>
                         </div>
 
                     </div>
 
-                    <button type="submit" class="btn-save-colors">
-                        💾 Guardar y Aplicar Colores
-                    </button>
+                    <div class="config-acciones">
+                        <button type="submit" class="btn-save-colors">
+                            💾 Guardar y Aplicar Colores
+                        </button>
+                        <?php if (!$esSistema && $tienePersonal): ?>
+                            <button type="submit" name="restablecer" value="1" class="btn-reset-colors"
+                                    formnovalidate
+                                    onclick="return confirm('¿Restaurar los colores del sistema para tu cuenta?');">
+                                ↺ Restablecer colores del sistema
+                            </button>
+                        <?php endif; ?>
+                    </div>
                 </form>
             </div>
         </div>

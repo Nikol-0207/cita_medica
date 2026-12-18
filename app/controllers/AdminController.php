@@ -1,22 +1,22 @@
 <?php
-require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../services/DashboardService.php';
 require_once __DIR__ . '/../services/HorarioService.php';
 require_once __DIR__ . '/../services/BitacoraAccesoService.php';
 
 class AdminController {
-    private $configModel;
+    private $configService;
 
     public function __construct() {
-        $this->configModel = new Configuracion();
+        $this->configService = new ConfiguracionService();
     }
 
     public function dashboard() {
         Permisos::exigir('dashboard');
 
-        // Obtener colores dinámicos
-        $colores = $this->configModel->getColoresPersonalizados();
+        // Colores de la cuenta actual (o los del sistema si no personalizó).
+        $colores = $this->configService->getColoresPersonalizados();
 
         // Totales para los widgets (personas reales activas, no cuentas sueltas):
         // se calculan en DashboardService componiendo los modelos de cada tabla.
@@ -57,61 +57,108 @@ class AdminController {
         require_once __DIR__ . '/../views/admin/dashboard.php';
     }
 
+    /** Configuración personal de cualquier usuario autenticado. */
     public function configuraciones() {
-        Permisos::exigir('config.sistema');
+        Permisos::exigirSesion();
 
-        $mensaje = null;
+        $idCuenta      = (int)$_SESSION['user_id'];
+        $mensaje       = null;
+        $mensajeError  = null;
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            // Si el usuario aplicó una paleta predefinida
-            if (isset($_POST['preset'])) {
-                $presets = [
-                    'saludcore' => [
-                        'primary' => '#0D9488', 'sidebar_bg' => '#0F172A', 'tertiary' => '#6366F1', 'neutral' => '#64748B', 'bg_main' => '#F8FAFC',
-                        'card_stat_1' => '#0D9488', 'card_stat_2' => '#10B981', 'card_stat_3' => '#6366F1', 'card_stat_4' => '#F59E0B', 'card_stat_5' => '#64748B', 'card_stat_6' => '#0284C7'
-                    ],
-                    'azul' => [
-                        'primary' => '#1565C0', 'sidebar_bg' => '#1E293B', 'tertiary' => '#3B82F6', 'neutral' => '#6B7280', 'bg_main' => '#F1F5F9',
-                        'card_stat_1' => '#1565C0', 'card_stat_2' => '#16A34A', 'card_stat_3' => '#EA580C', 'card_stat_4' => '#CA8A04', 'card_stat_5' => '#475569', 'card_stat_6' => '#0891B2'
-                    ],
-                    'dark' => [
-                        'primary' => '#14B8A6', 'sidebar_bg' => '#020617', 'tertiary' => '#818CF8', 'neutral' => '#94A3B8', 'bg_main' => '#0B0F17',
-                        'card_stat_1' => '#0F766E', 'card_stat_2' => '#047857', 'card_stat_3' => '#4338CA', 'card_stat_4' => '#B45309', 'card_stat_5' => '#334155', 'card_stat_6' => '#0369A1'
-                    ]
-                ];
-                $tipo = $_POST['preset'];
-                if (isset($presets[$tipo])) {
-                    $this->configModel->setValor('colores_personalizados', json_encode($presets[$tipo]), 'Colores del sistema');
-                    $mensaje = "Paleta predefinida aplicada correctamente.";
+            try {
+                if (isset($_POST['restablecer'])) {
+                    $this->configService->restablecerColoresUsuario($idCuenta);
+                    $mensaje = 'Se restauraron los colores del sistema para tu cuenta.';
+                } else {
+                    $guardado = $this->guardarPaletaDesdePost('personal');
+                    if ($guardado !== null) {
+                        $mensaje = $guardado;
+                    }
                 }
-            } 
-            // Si el usuario escogió colores manualmente
-            elseif (isset($_POST['primary'])) {
-                $nuevosColores = [
-                    'primary'      => $_POST['primary'],
-                    'sidebar_bg'   => $_POST['sidebar_bg'],
-                    'tertiary'     => $_POST['tertiary'],
-                    'neutral'      => $_POST['neutral'],
-                    'bg_main'      => $_POST['bg_main'] ?? '#F8FAFC',
-                    'card_stat_1'  => $_POST['card_stat_1'] ?? $_POST['primary'],
-                    'card_stat_2'  => $_POST['card_stat_2'] ?? '#10B981',
-                    'card_stat_3'  => $_POST['card_stat_3'] ?? $_POST['tertiary'],
-                    'card_stat_4'  => $_POST['card_stat_4'] ?? '#F59E0B',
-                    'card_stat_5'  => $_POST['card_stat_5'] ?? $_POST['neutral'],
-                    'card_stat_6'  => $_POST['card_stat_6'] ?? '#0284C7'
-                ];
-                $this->configModel->setValor('colores_personalizados', json_encode($nuevosColores), 'Colores personalizados');
-                $mensaje = "Paleta personalizada guardada exitosamente.";
+            } catch (Throwable $e) {
+                error_log('Configuración personal: ' . $e->getMessage());
+                $mensajeError = 'No se pudieron guardar tus colores. Detalle: ' . $e->getMessage();
             }
         }
 
-        $colores = $this->configModel->getColoresPersonalizados();
+        $colores        = $this->configService->getColoresPersonalizados($idCuenta);
+        $coloresSistema = $this->configService->obtenerColoresSistema();
+        $tienePersonal  = $this->configService->tieneColoresUsuario($idCuenta);
+        $ambito         = 'personal';
+        $accion         = 'index.php?route=configuraciones';
+        $esAdmin        = Permisos::esAdministrador();
+
         require_once __DIR__ . '/../views/admin/configuraciones.php';
     }
 
-    /** Configuración > Bitácora de acceso, con filtro por rango de fechas. */
+    /** Configuración general del sistema (solo administrador). */
+    public function configuracionesSistema() {
+        Permisos::exigirAdministrador();
+
+        $mensaje      = null;
+        $mensajeError = null;
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            try {
+                $guardado = $this->guardarPaletaDesdePost('sistema');
+                if ($guardado !== null) {
+                    $mensaje = $guardado;
+                }
+            } catch (Throwable $e) {
+                error_log('Configuración del sistema: ' . $e->getMessage());
+                $mensajeError = 'No se pudieron guardar los colores del sistema. Detalle: ' . $e->getMessage();
+            }
+        }
+
+        $colores        = $this->configService->obtenerColoresSistema();
+        $coloresSistema = $colores;
+        $tienePersonal  = false;
+        $ambito         = 'sistema';
+        $accion         = 'index.php?route=configuraciones_sistema';
+        $esAdmin        = true;
+
+        require_once __DIR__ . '/../views/admin/configuraciones.php';
+    }
+
+    /** Aplica una paleta rápida o los colores enviados por el formulario. */
+    private function guardarPaletaDesdePost($ambito) {
+        $entrada = null;
+        $nombre  = null;
+
+        if (isset($_POST['preset'])) {
+            $presets = ConfiguracionService::presets();
+            $tipo    = (string)$_POST['preset'];
+            if (!isset($presets[$tipo])) {
+                throw new InvalidArgumentException('La plantilla seleccionada no existe.');
+            }
+            $entrada = $presets[$tipo];
+            $nombre  = $presets[$tipo]['nombre'];
+        } elseif (isset($_POST['primary'])) {
+            $entrada = $_POST;
+        }
+
+        if ($entrada === null) {
+            return null;
+        }
+
+        if ($ambito === 'sistema') {
+            $this->configService->guardarColoresSistema($entrada, 'Colores del sistema');
+        } else {
+            $this->configService->guardarColoresUsuario(
+                (int)($_SESSION['user_id'] ?? 0),
+                $entrada
+            );
+        }
+
+        return $nombre !== null
+            ? 'Plantilla «' . $nombre . '» aplicada correctamente.'
+            : 'Colores guardados correctamente.';
+    }
+
+    /** Configuración > Bitácora de acceso (solo administrador). */
     public function bitacoraAcceso() {
-        Permisos::exigir('config.sistema');
+        Permisos::exigirAdministrador();
         require_once __DIR__ . '/../helpers/Paginador.php';
 
         $desde = trim((string)($_GET['desde'] ?? ''));
@@ -134,7 +181,7 @@ class AdminController {
         }
 
         $pag       = Paginador::cortar($bitacora);
-        $colores   = $this->configModel->getColoresPersonalizados();
+        $colores   = $this->configService->getColoresPersonalizados();
         $seccion   = 'bitacora';
         $hayFiltro = ($desde !== '' || $hasta !== '');
 

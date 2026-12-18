@@ -146,7 +146,7 @@ $iconoEquipo = function ($tipo) {
 <body>
 <div class="admin-wrapper">
 
-    <?php $activo = 'configuraciones'; require __DIR__ . '/../layouts/admin_sidebar.php'; ?>
+    <?php $activo = 'bitacora_acceso'; require __DIR__ . '/../layouts/admin_sidebar.php'; ?>
 
     <main class="main-content">
         <header class="top-nav">
@@ -158,7 +158,8 @@ $iconoEquipo = function ($tipo) {
             <h1 class="page-title">Configuración</h1>
 
             <nav class="config-tabs" aria-label="Secciones de configuración">
-                <a href="index.php?route=configuraciones" class="config-tab">🎨 Apariencia</a>
+                <a href="index.php?route=configuraciones" class="config-tab">🎨 Mi configuración</a>
+                <a href="index.php?route=configuraciones_sistema" class="config-tab">⚙️ Configuración del sistema</a>
                 <a href="index.php?route=bitacora_acceso" class="config-tab active" aria-current="page">📋 Bitácora de acceso</a>
             </nav>
 

@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../services/PacienteService.php';
 require_once __DIR__ . '/../services/MedicoService.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class PacienteController {
@@ -44,7 +44,7 @@ class PacienteController {
         $pacientes = $pag['items'];
         $hayFiltros = ($busqueda !== '');
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
@@ -93,7 +93,7 @@ class PacienteController {
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
 
-        $colores = (new Configuracion())->getColoresPersonalizados();
+        $colores = (new ConfiguracionService())->getColoresPersonalizados();
         $activo  = 'pacientes';
 
         require_once __DIR__ . '/../views/pacientes/detalle.php';
@@ -239,7 +239,7 @@ class PacienteController {
     public function crear() {
         Permisos::exigir('pacientes.crear');
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         $old          = $_SESSION['old'] ?? [];
 

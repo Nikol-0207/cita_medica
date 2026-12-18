@@ -5,7 +5,7 @@ require_once __DIR__ . '/../services/PacienteService.php';
 require_once __DIR__ . '/../services/RecepcionistaService.php';
 require_once __DIR__ . '/../services/BitacoraAccesoService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 
 class AuthController {
     private $usuarioModel;
@@ -104,7 +104,7 @@ class AuthController {
             exit;
         }
 
-        $colores = (new Configuracion())->getColoresPersonalizados();
+        $colores = (new ConfiguracionService())->getColoresPersonalizados();
         $perfil  = $this->usuarioModel->obtenerPorId($_SESSION['user_id']);
 
         // Datos personales según el rol. El paciente solo ve/edita sus datos

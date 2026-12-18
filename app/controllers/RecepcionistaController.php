@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../services/RecepcionistaService.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class RecepcionistaController {
@@ -13,7 +13,7 @@ class RecepcionistaController {
     public function crear() {
         Permisos::exigir('recepcionistas.gestionar');
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         $old          = $_SESSION['old'] ?? [];
@@ -25,7 +25,7 @@ class RecepcionistaController {
     public function listar() {
     Permisos::exigir('recepcionistas.gestionar');
 
-    $colores        = (new Configuracion())->getColoresPersonalizados();
+    $colores        = (new ConfiguracionService())->getColoresPersonalizados();
     require_once __DIR__ . '/../helpers/Paginador.php';
     $pag            = Paginador::cortar($this->model->listar());
     $recepcionistas = $pag['items'];
@@ -58,7 +58,7 @@ class RecepcionistaController {
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
 
-        $colores = (new Configuracion())->getColoresPersonalizados();
+        $colores = (new ConfiguracionService())->getColoresPersonalizados();
         $activo  = 'recepcionistas';
 
         require_once __DIR__ . '/../views/admin/recepcionistas/detalle.php';

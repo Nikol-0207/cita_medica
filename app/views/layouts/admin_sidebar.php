@@ -79,8 +79,11 @@ $esMedico = Permisos::esMedico();
             <a href="index.php?route=historial" class="menu-item<?= $act('historial') ?>"><span class="icon">📁</span><span>Historial de Citas</span></a>
         <?php endif; ?>
 
-        <?php if (Permisos::tiene('config.sistema')): ?>
-            <a href="index.php?route=configuraciones" class="menu-item<?= $act('configuraciones') ?>"><span class="icon">⚙️</span><span>Configuración</span></a>
+        <a href="index.php?route=configuraciones" class="menu-item<?= $act('configuraciones') ?>"><span class="icon">🎨</span><span>Mi configuración</span></a>
+
+        <?php if (Permisos::esAdministrador()): ?>
+            <a href="index.php?route=configuraciones_sistema" class="menu-item<?= $act('configuraciones_sistema') ?>"><span class="icon">⚙️</span><span>Configuración del sistema</span></a>
+            <a href="index.php?route=bitacora_acceso" class="menu-item<?= $act('bitacora_acceso') ?>"><span class="icon">📋</span><span>Bitácora de acceso</span></a>
         <?php endif; ?>
 
         <a href="index.php?route=logout" class="menu-item btn-logout"><span class="icon">🚪</span><span>Cerrar sesión</span></a>

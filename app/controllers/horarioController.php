@@ -5,7 +5,7 @@ require_once __DIR__ . '/../models/Horario.php';
 require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../services/HorarioService.php';
 require_once __DIR__ . '/../services/MedicoService.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 
 class HorarioController {
     private $model;
@@ -49,7 +49,7 @@ class HorarioController {
         $filtros    = ['estado' => $estado, 'medico' => $medico, 'especialidad' => $especialidad];
         $hayFiltros = ($estado !== '' || $especialidad > 0 || (!$esMedico && $medico > 0));
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         require_once __DIR__ . '/../helpers/Paginador.php';
         $pag          = Paginador::cortar($this->model->listar($filtros));
         $horarios     = $pag['items'];
@@ -65,7 +65,7 @@ class HorarioController {
     public function crear() {
         Permisos::exigir('horarios.gestionar');
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         $especialidades = (new Especialidad())->listarActivas();
         $opciones     = $this->model->opcionesMedicoEspecialidad();
         $dias         = Horario::dias();

@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../models/Especialidad.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class EspecialidadController {
@@ -13,7 +13,7 @@ class EspecialidadController {
     public function listar() {
         Permisos::exigir('especialidades.ver');
 
-        $colores        = (new Configuracion())->getColoresPersonalizados();
+        $colores        = (new ConfiguracionService())->getColoresPersonalizados();
         require_once __DIR__ . '/../helpers/Paginador.php';
         $pag            = Paginador::cortar($this->model->listarActivas());
         $especialidades = $pag['items'];

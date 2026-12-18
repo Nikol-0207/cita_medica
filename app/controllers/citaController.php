@@ -8,7 +8,7 @@ require_once __DIR__ . '/../services/CitaService.php';
 require_once __DIR__ . '/../services/HorarioService.php';
 require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../services/PacienteService.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 
 class CitaController {
     private $model;
@@ -64,7 +64,7 @@ class CitaController {
         $hayFiltros = ($estado !== '' || $fecha !== '' || $busqueda !== ''
                        || (!$esMedico && $medico > 0));
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         require_once __DIR__ . '/../helpers/Paginador.php';
 
         // El paciente no puede cancelar una ficha cuya hora ya pasó: si seguía
@@ -100,7 +100,7 @@ class CitaController {
         Permisos::exigir('citas.reservar');
 
         $esPaciente  = Permisos::esPaciente();
-        $colores     = (new Configuracion())->getColoresPersonalizados();
+        $colores     = (new ConfiguracionService())->getColoresPersonalizados();
         $horarioModel = new HorarioService();
         $todosLosHorarios = $horarioModel->activosParaCita();
         $hayHorarios = !empty($todosLosHorarios);

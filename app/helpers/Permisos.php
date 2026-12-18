@@ -101,6 +101,27 @@ class Permisos {
         return 'perfil';
     }
 
+    /** Corta la petición si no hay sesión. */
+    public static function exigirSesion() {
+        if (!isset($_SESSION['user_id'])) {
+            header("Location: index.php?route=home&open_modal=1");
+            exit;
+        }
+    }
+
+    /** Corta la petición si el usuario no es administrador. */
+    public static function exigirAdministrador() {
+        self::exigirSesion();
+        if (!self::esAdministrador()) {
+            $destino = self::inicio();
+            if ($destino === ($_GET['route'] ?? 'home')) {
+                $destino = 'perfil';
+            }
+            header("Location: index.php?route=" . $destino);
+            exit;
+        }
+    }
+
     /** Corta la petición si no hay sesión o si el rol no tiene el permiso. */
     public static function exigir($permiso) {
         if (!isset($_SESSION['user_id'])) {

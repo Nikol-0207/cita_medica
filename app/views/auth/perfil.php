@@ -30,6 +30,7 @@ $fechaNac        = !empty($dp['fecha_nacimiento']) ? substr((string)$dp['fecha_n
         <div class="top-title">
             <a href="index.php?route=<?= $volver ?>" class="link-volver">← Volver</a>
             &nbsp;/&nbsp; Mi perfil
+            &nbsp;/&nbsp; <a href="index.php?route=configuraciones" class="link-volver">🎨 Mi configuración</a>
         </div>
         <?php require __DIR__ . '/../layouts/user_menu.php'; ?>
     </header>

@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../services/MedicoService.php';
-require_once __DIR__ . '/../models/Configuracion.php';
+require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class MedicoController {
@@ -17,7 +17,7 @@ class MedicoController {
             ? (int)$_GET['especialidad']
             : null;
 
-        $colores        = (new Configuracion())->getColoresPersonalizados();
+        $colores        = (new ConfiguracionService())->getColoresPersonalizados();
         $especialidades = $this->model->especialidadesActivas();
         require_once __DIR__ . '/../helpers/Paginador.php';
         $pag            = Paginador::cortar($this->model->listar($filtro));
@@ -53,7 +53,7 @@ class MedicoController {
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
 
-        $colores = (new Configuracion())->getColoresPersonalizados();
+        $colores = (new ConfiguracionService())->getColoresPersonalizados();
         $activo  = 'medicos';
 
         require_once __DIR__ . '/../views/medicos/detalle.php';
@@ -176,7 +176,7 @@ class MedicoController {
     public function crear() {
         Permisos::exigir('medicos.gestionar');
 
-        $colores      = (new Configuracion())->getColoresPersonalizados();
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         $mensajeError = $_SESSION['mensaje_error'] ?? null;
         $old          = $_SESSION['old'] ?? [];
 
