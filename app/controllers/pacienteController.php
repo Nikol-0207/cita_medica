@@ -86,7 +86,8 @@ class PacienteController {
 
         $contactos   = $this->model->contactosEmergencia($id);
         $antecedentes = $this->model->parsearAntecedentes($paciente['antecedentes'] ?? null);
-        $puedeEditar = Permisos::esAdministrador() || Permisos::esRecepcionista();
+        $puedeEditar = Permisos::esAdministrador()
+            || (Permisos::esRecepcionista() && Permisos::tiene('pacientes.editar'));
         $old         = $_SESSION['old'] ?? null;
         unset($_SESSION['old']);
 
@@ -104,14 +105,24 @@ class PacienteController {
     // GUARDAR CAMBIOS DE LA FICHA DEL PACIENTE
     // ----------------------------------------------------------------
     public function actualizar() {
-        Permisos::exigir('pacientes.editar');
+        Permisos::exigirSesion();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             header("Location: index.php?route=pacientes");
             exit;
         }
-        if (!Permisos::esAdministrador() && !Permisos::esRecepcionista()) {
-            $_SESSION['mensaje_error'] = "Solo el administrador o el recepcionista pueden editar la ficha del paciente.";
+
+        $esAdmin         = Permisos::esAdministrador();
+        $esMedico        = Permisos::esMedico();
+        $esRecepcionista = Permisos::esRecepcionista();
+
+        if (!$esAdmin && !$esMedico && !$esRecepcionista) {
+            $_SESSION['mensaje_error'] = "No tiene permiso para actualizar la ficha del paciente.";
+            header("Location: index.php?route=pacientes");
+            exit;
+        }
+        if ($esRecepcionista && !$esAdmin && !Permisos::tiene('pacientes.editar')) {
+            $_SESSION['mensaje_error'] = "Solo puede consultar el historial clínico.";
             header("Location: index.php?route=pacientes");
             exit;
         }
@@ -122,6 +133,19 @@ class PacienteController {
             $_SESSION['mensaje_error'] = "El paciente solicitado no existe.";
             header("Location: index.php?route=pacientes");
             exit;
+        }
+
+        // El médico solo puede agregar información médica de sus pacientes;
+        // nunca edita datos personales, contactos ni elimina lo ya registrado.
+        if ($esMedico && !$esAdmin) {
+            $idMedico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
+            if (!$this->model->tieneCitaConMedico($id, $idMedico)) {
+                $_SESSION['mensaje_error'] = "Ese paciente no pertenece a su lista de pacientes.";
+                header("Location: index.php?route=pacientes");
+                exit;
+            }
+            $this->actualizarHistorialMedico($id, $paciente);
+            return;
         }
 
         $d = [
@@ -135,45 +159,50 @@ class PacienteController {
             'direccion'        => trim($_POST['direccion'] ?? ''),
             'nro_seguro'       => trim($_POST['nro_seguro'] ?? ''),
             'observaciones'    => trim($_POST['observaciones'] ?? ''),
-            'tipo_sangre'      => trim($_POST['tipo_sangre'] ?? ''),
-            'alergias'         => trim($_POST['alergias'] ?? ''),
-            'enfermedades_cronicas' => trim($_POST['enfermedades_cronicas'] ?? ''),
-            'medicamentos'     => trim($_POST['medicamentos'] ?? ''),
         ];
 
         $errores   = [];
         $contactos = [];
-
-        // Antecedentes patológicos: llegan como descripción + tiempo de evolución.
         $antecedentes           = [];
         $antecedentesFormulario = [];
-        $descripcionesA         = $_POST['antecedente_descripcion'] ?? [];
-        $tiemposA               = $_POST['antecedente_tiempo'] ?? [];
-        if (is_array($descripcionesA) && is_array($tiemposA)) {
-            $total = max(count($descripcionesA), count($tiemposA));
-            for ($i = 0; $i < $total; $i++) {
-                $descripcion = trim((string)($descripcionesA[$i] ?? ''));
-                $tiempo      = trim((string)($tiemposA[$i] ?? ''));
-                if ($descripcion === '' && $tiempo === '') {
-                    continue;
+
+        // La información médica solo la edita el administrador; el
+        // recepcionista únicamente puede consultar el historial clínico.
+        if ($esAdmin) {
+            $d['tipo_sangre']           = trim($_POST['tipo_sangre'] ?? '');
+            $d['alergias']              = trim($_POST['alergias'] ?? '');
+            $d['enfermedades_cronicas'] = trim($_POST['enfermedades_cronicas'] ?? '');
+            $d['medicamentos']          = trim($_POST['medicamentos'] ?? '');
+
+            // Antecedentes patológicos: descripción + tiempo de evolución.
+            $descripcionesA = $_POST['antecedente_descripcion'] ?? [];
+            $tiemposA       = $_POST['antecedente_tiempo'] ?? [];
+            if (is_array($descripcionesA) && is_array($tiemposA)) {
+                $total = max(count($descripcionesA), count($tiemposA));
+                for ($i = 0; $i < $total; $i++) {
+                    $descripcion = trim((string)($descripcionesA[$i] ?? ''));
+                    $tiempo      = trim((string)($tiemposA[$i] ?? ''));
+                    if ($descripcion === '' && $tiempo === '') {
+                        continue;
+                    }
+                    $antecedentesFormulario[] = [
+                        'descripcion' => $descripcion,
+                        'tiempo'      => $tiempo,
+                    ];
+                    if ($descripcion === '') {
+                        $errores[] = "Indica la descripción de cada antecedente patológico.";
+                        continue;
+                    }
+                    $antecedentes[] = [
+                        'descripcion' => $descripcion,
+                        'tiempo'      => $tiempo,
+                    ];
                 }
-                $antecedentesFormulario[] = [
-                    'descripcion' => $descripcion,
-                    'tiempo'      => $tiempo,
-                ];
-                if ($descripcion === '') {
-                    $errores[] = "Indica la descripción de cada antecedente patológico.";
-                    continue;
-                }
-                $antecedentes[] = [
-                    'descripcion' => $descripcion,
-                    'tiempo'      => $tiempo,
-                ];
             }
+            $d['antecedentes'] = $antecedentes
+                ? json_encode($antecedentes, JSON_UNESCAPED_UNICODE)
+                : '';
         }
-        $d['antecedentes'] = $antecedentes
-            ? json_encode($antecedentes, JSON_UNESCAPED_UNICODE)
-            : '';
 
         // Contactos de emergencia: llegan como tres arrays paralelos.
         $nombresC     = $_POST['contacto_nombre'] ?? [];
@@ -244,13 +273,18 @@ class PacienteController {
         if ($d['sexo'] !== '' && !in_array($d['sexo'], ['M', 'F'], true)) {
             $errores[] = "Selecciona un género válido.";
         }
-        if (!in_array($d['tipo_sangre'], ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], true)) {
+        if ($esAdmin && !in_array($d['tipo_sangre'], ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], true)) {
             $errores[] = "Selecciona un grupo sanguíneo válido.";
+        }
+
+        $oldGuardado = $d;
+        if (!$esAdmin) {
+            $antecedentesFormulario = $this->model->parsearAntecedentes($paciente['antecedentes'] ?? null);
         }
 
         if ($errores) {
             $_SESSION['mensaje_error'] = implode(' ', $errores);
-            $_SESSION['old'] = $d;
+            $_SESSION['old'] = $oldGuardado;
             $_SESSION['old']['contactos'] = $contactos;
             $_SESSION['old']['antecedentes_lista'] = $antecedentesFormulario;
             header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
@@ -264,12 +298,114 @@ class PacienteController {
         } catch (Throwable $e) {
             error_log($e->getMessage());
             $_SESSION['mensaje_error'] = "No se pudo actualizar al paciente: " . $e->getMessage();
-            $_SESSION['old'] = $d;
+            $_SESSION['old'] = $oldGuardado;
             $_SESSION['old']['contactos'] = $contactos;
             $_SESSION['old']['antecedentes_lista'] = $antecedentesFormulario;
             header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
         }
         exit;
+    }
+
+    /**
+     * El médico agrega información médica: los campos de texto se suman a lo
+     * existente y los antecedentes se añaden al final. Nunca se borra nada.
+     */
+    private function actualizarHistorialMedico($id, array $paciente) {
+        $errores = [];
+
+        $sangreActual = trim((string)($paciente['tipo_sangre'] ?? ''));
+        $sangrePost   = trim((string)($_POST['tipo_sangre'] ?? ''));
+        $d = [
+            'tipo_sangre'           => $sangreActual !== '' ? $sangreActual : null,
+            'alergias'              => trim((string)($paciente['alergias'] ?? '')),
+            'enfermedades_cronicas' => trim((string)($paciente['enfermedades_cronicas'] ?? '')),
+            'medicamentos'          => trim((string)($paciente['medicamentos'] ?? '')),
+            'antecedentes'          => $paciente['antecedentes'] ?? '',
+        ];
+
+        if ($sangreActual === '' && $sangrePost !== '') {
+            if (!in_array($sangrePost, ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], true)) {
+                $errores[] = "Selecciona un grupo sanguíneo válido.";
+            } else {
+                $d['tipo_sangre'] = $sangrePost;
+            }
+        }
+
+        $agregar = function ($actual, $nuevo) {
+            $actual = trim((string)$actual);
+            $nuevo  = trim((string)$nuevo);
+            if ($nuevo === '') {
+                return $actual;
+            }
+            return $actual === '' ? $nuevo : $actual . "\n" . $nuevo;
+        };
+        $d['alergias']              = $agregar($paciente['alergias'] ?? '', $_POST['alergias'] ?? '');
+        $d['enfermedades_cronicas'] = $agregar($paciente['enfermedades_cronicas'] ?? '', $_POST['enfermedades_cronicas'] ?? '');
+        $d['medicamentos']          = $agregar($paciente['medicamentos'] ?? '', $_POST['medicamentos'] ?? '');
+
+        $nuevos = [];
+        $antecedentesFormulario = [];
+        $descripcionesA = $_POST['antecedente_descripcion'] ?? [];
+        $tiemposA       = $_POST['antecedente_tiempo'] ?? [];
+        if (is_array($descripcionesA) && is_array($tiemposA)) {
+            $total = max(count($descripcionesA), count($tiemposA));
+            for ($i = 0; $i < $total; $i++) {
+                $descripcion = trim((string)($descripcionesA[$i] ?? ''));
+                $tiempo      = trim((string)($tiemposA[$i] ?? ''));
+                if ($descripcion === '' && $tiempo === '') {
+                    continue;
+                }
+                $antecedentesFormulario[] = [
+                    'descripcion' => $descripcion,
+                    'tiempo'      => $tiempo,
+                ];
+                if ($descripcion === '') {
+                    $errores[] = "Indica la descripción de cada antecedente patológico.";
+                    continue;
+                }
+                $nuevos[] = [
+                    'descripcion' => $descripcion,
+                    'tiempo'      => $tiempo,
+                ];
+            }
+        }
+        if ($nuevos) {
+            $actuales = $this->model->parsearAntecedentes($paciente['antecedentes'] ?? null);
+            $d['antecedentes'] = json_encode(
+                array_merge($actuales, $nuevos),
+                JSON_UNESCAPED_UNICODE
+            );
+        }
+
+        if ($errores) {
+            $_SESSION['mensaje_error'] = implode(' ', $errores);
+            $_SESSION['old'] = $this->datosMedicosParaFormulario($d, $antecedentesFormulario);
+            header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
+            exit;
+        }
+
+        try {
+            $this->model->actualizarInformacionMedica($id, $d);
+            $_SESSION['mensaje_exito'] = "La información médica se actualizó correctamente.";
+            header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            $_SESSION['mensaje_error'] = "No se pudo actualizar la información médica: " . $e->getMessage();
+            $_SESSION['old'] = $this->datosMedicosParaFormulario($d, $antecedentesFormulario);
+            header("Location: index.php?route=paciente_ver&id_paciente=" . $id);
+        }
+        exit;
+    }
+
+    /** Conserva en sesión solo lo que el médico intentó agregar al formulario. */
+    private function datosMedicosParaFormulario(array $d, array $antecedentesNuevos) {
+        return [
+            'tipo_sangre'           => $d['tipo_sangre'] ?? '',
+            'alergias'              => trim((string)($_POST['alergias'] ?? '')),
+            'enfermedades_cronicas' => trim((string)($_POST['enfermedades_cronicas'] ?? '')),
+            'medicamentos'          => trim((string)($_POST['medicamentos'] ?? '')),
+            'antecedentes_nuevos'   => $antecedentesNuevos,
+        ];
     }
 
     public function crear() {

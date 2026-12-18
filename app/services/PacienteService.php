@@ -285,24 +285,27 @@ class PacienteService {
                 'observaciones' => $nul($d['observaciones']),
             ]);
 
-            $info = $this->infoMedicaModel->obtenerPorPaciente($idPaciente);
-            if (!$info) {
-                $this->infoMedicaModel->crear(
-                    $idPaciente,
-                    $d['tipo_sangre'],
-                    $nul($d['alergias']),
-                    $nul($d['enfermedades_cronicas'] ?? ''),
-                    $nul($d['medicamentos'] ?? ''),
-                    $nul($d['antecedentes'] ?? '')
-                );
-            } else {
-                $this->infoMedicaModel->actualizarPorPaciente($idPaciente, [
+            if (array_key_exists('tipo_sangre', $d)) {
+                $camposMedicos = [
                     'tipo_sangre'           => $d['tipo_sangre'],
-                    'alergias'              => $nul($d['alergias']),
+                    'alergias'              => $nul($d['alergias'] ?? ''),
                     'enfermedades_cronicas' => $nul($d['enfermedades_cronicas'] ?? ''),
                     'medicamentos'          => $nul($d['medicamentos'] ?? ''),
                     'antecedentes'          => $nul($d['antecedentes'] ?? ''),
-                ]);
+                ];
+                $info = $this->infoMedicaModel->obtenerPorPaciente($idPaciente);
+                if (!$info) {
+                    $this->infoMedicaModel->crear(
+                        $idPaciente,
+                        $camposMedicos['tipo_sangre'],
+                        $camposMedicos['alergias'],
+                        $camposMedicos['enfermedades_cronicas'],
+                        $camposMedicos['medicamentos'],
+                        $camposMedicos['antecedentes']
+                    );
+                } else {
+                    $this->infoMedicaModel->actualizarPorPaciente($idPaciente, $camposMedicos);
+                }
             }
 
             $this->contactoModel->eliminarPorPaciente($idPaciente);
@@ -322,6 +325,36 @@ class PacienteService {
             }
             throw $e;
         }
+    }
+
+    /**
+     * Actualiza solo la información médica del paciente. Se usa cuando un
+     * médico agrega datos clínicos sin tocar la ficha personal ni contactos.
+     */
+    public function actualizarInformacionMedica($idPaciente, array $d) {
+        $nul = fn($x) => ($x !== '' && $x !== null) ? $x : null;
+
+        $campos = [
+            'tipo_sangre'           => $d['tipo_sangre'] ?? null,
+            'alergias'              => $nul($d['alergias'] ?? ''),
+            'enfermedades_cronicas' => $nul($d['enfermedades_cronicas'] ?? ''),
+            'medicamentos'          => $nul($d['medicamentos'] ?? ''),
+            'antecedentes'          => $nul($d['antecedentes'] ?? ''),
+        ];
+
+        $info = $this->infoMedicaModel->obtenerPorPaciente($idPaciente);
+        if (!$info) {
+            $this->infoMedicaModel->crear(
+                $idPaciente,
+                $campos['tipo_sangre'],
+                $campos['alergias'],
+                $campos['enfermedades_cronicas'],
+                $campos['medicamentos'],
+                $campos['antecedentes']
+            );
+            return;
+        }
+        $this->infoMedicaModel->actualizarPorPaciente($idPaciente, $campos);
     }
 
     /** Pacientes activos para elegir en el formulario de nueva cita. */
