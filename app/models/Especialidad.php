@@ -17,6 +17,26 @@ class Especialidad {
         )->fetchAll();
     }
 
+    public function listarTodas() {
+        return $this->db->query(
+            "SELECT id_especialidad, nombre, descripcion, estado
+             FROM especialidades
+             ORDER BY nombre"
+        )->fetchAll();
+    }
+
+    public function obtenerPorId($id) {
+        $stmt = $this->db->prepare(
+            "SELECT id_especialidad, nombre, descripcion, estado
+               FROM especialidades
+              WHERE id_especialidad = :id
+              LIMIT 1"
+        );
+        $stmt->execute([':id' => (int)$id]);
+        $fila = $stmt->fetch();
+        return $fila ?: null;
+    }
+
     public function existeActiva($id) {
         $stmt = $this->db->prepare("SELECT 1 FROM especialidades WHERE id_especialidad = :id AND estado = 'Activo'");
         $stmt->execute([':id' => $id]);

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../models/Recepcionista.php';
+require_once __DIR__ . '/../services/RecepcionistaService.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
@@ -7,7 +7,7 @@ class RecepcionistaController {
     private $model;
 
     public function __construct() {
-        $this->model = new Recepcionista();
+        $this->model = new RecepcionistaService();
     }
 
     public function crear() {

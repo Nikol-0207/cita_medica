@@ -3,14 +3,15 @@ require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../helpers/ErroresBD.php';
 require_once __DIR__ . '/../models/Horario.php';
 require_once __DIR__ . '/../models/Especialidad.php';
-require_once __DIR__ . '/../models/Medico.php';
+require_once __DIR__ . '/../services/HorarioService.php';
+require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 
 class HorarioController {
     private $model;
 
     public function __construct() {
-        $this->model = new Horario();
+        $this->model = new HorarioService();
     }
 
     /**
@@ -32,7 +33,7 @@ class HorarioController {
         }
         // El médico solo ve su propio horario: se ignora el filtro ?medico= de la URL.
         if ($esMedico) {
-            $medico = (new Medico())->idDeCuenta($_SESSION['user_id']);
+            $medico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
         }
 
         // Especialidades activas: sirven para el filtro y para validar la URL.

@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../models/Paciente.php';
-require_once __DIR__ . '/../models/Medico.php';
+require_once __DIR__ . '/../services/PacienteService.php';
+require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
@@ -8,7 +8,7 @@ class PacienteController {
     private $model;
 
     public function __construct() {
-        $this->model = new Paciente();
+        $this->model = new PacienteService();
     }
 
     public function listar() {
@@ -23,7 +23,7 @@ class PacienteController {
         // El médico solo ve a sus propios pacientes (los que tienen citas con él).
         $esMedico = Permisos::esMedico();
         $todos    = $esMedico
-            ? $this->model->listarDelMedico((new Medico())->idDeCuenta($_SESSION['user_id']))
+            ? $this->model->listarDelMedico((new MedicoService())->idDeCuenta($_SESSION['user_id']))
             : $this->model->listar();
 
         if ($busqueda !== '') {
@@ -76,7 +76,7 @@ class PacienteController {
         // El médico solo puede abrir fichas de pacientes que tengan citas con él.
         $esMedico = Permisos::esMedico();
         if ($esMedico) {
-            $idMedico = (new Medico())->idDeCuenta($_SESSION['user_id']);
+            $idMedico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
             if (!$this->model->tieneCitaConMedico($id, $idMedico)) {
                 $_SESSION['mensaje_error'] = "Ese paciente no pertenece a su lista de pacientes.";
                 header("Location: index.php?route=pacientes");

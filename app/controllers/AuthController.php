@@ -1,5 +1,8 @@
 <?php
-require_once __DIR__ . '/../models/Usuario.php';
+require_once __DIR__ . '/../services/UsuarioService.php';
+require_once __DIR__ . '/../services/MedicoService.php';
+require_once __DIR__ . '/../services/PacienteService.php';
+require_once __DIR__ . '/../services/RecepcionistaService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 
@@ -7,7 +10,7 @@ class AuthController {
     private $usuarioModel;
 
     public function __construct() {
-        $this->usuarioModel = new Usuario();
+        $this->usuarioModel = new UsuarioService();
     }
 
     public function showHome() {
@@ -93,17 +96,14 @@ class AuthController {
         $tipoPerfil      = null;
 
         if (Permisos::esMedico()) {
-            require_once __DIR__ . '/../models/Medico.php';
-            $datosMedico = (new Medico())->datosDeCuenta($_SESSION['user_id']);
+            $datosMedico = (new MedicoService())->datosDeCuenta($_SESSION['user_id']);
             $tipoPerfil  = 'medico';
         } elseif (Permisos::esRecepcionista()) {
-            require_once __DIR__ . '/../models/Recepcionista.php';
             $tipoPerfil      = 'recepcionista';
-            $datosPersonales = (new Recepcionista())->datosDeCuenta($_SESSION['user_id']);
+            $datosPersonales = (new RecepcionistaService())->datosDeCuenta($_SESSION['user_id']);
         } elseif (Permisos::esPaciente()) {
-            require_once __DIR__ . '/../models/Paciente.php';
             $tipoPerfil      = 'paciente';
-            $datosPersonales = (new Paciente())->datosDeCuenta($_SESSION['user_id']);
+            $datosPersonales = (new PacienteService())->datosDeCuenta($_SESSION['user_id']);
         } elseif (Permisos::esAdministrador()) {
             $tipoPerfil      = 'administrador';
             $datosPersonales = $this->usuarioModel->datosPersonales($_SESSION['user_id']);
@@ -241,8 +241,7 @@ class AuthController {
 
         try {
             if (Permisos::esMedico()) {
-                require_once __DIR__ . '/../models/Medico.php';
-                $modelo = new Medico();
+                $modelo = new MedicoService();
 
                 $telefono = trim($_POST['medico_telefono'] ?? '');
 
@@ -264,8 +263,7 @@ class AuthController {
                 }
 
             } elseif (Permisos::esRecepcionista()) {
-                require_once __DIR__ . '/../models/Recepcionista.php';
-                $modelo = new Recepcionista();
+                $modelo = new RecepcionistaService();
 
                 if (!$modelo->datosDeCuenta($id)) {
                     $errores[] = "Su cuenta no tiene una ficha de recepcionista vinculada.";
@@ -282,8 +280,7 @@ class AuthController {
                 }
 
             } elseif (Permisos::esPaciente()) {
-                require_once __DIR__ . '/../models/Paciente.php';
-                $modelo = new Paciente();
+                $modelo = new PacienteService();
 
                 if (!$modelo->datosDeCuenta($id)) {
                     $errores[] = "Su cuenta no tiene una ficha de paciente vinculada.";

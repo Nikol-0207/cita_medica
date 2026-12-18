@@ -1,14 +1,13 @@
 <?php
-require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
+require_once __DIR__ . '/../services/DashboardService.php';
+require_once __DIR__ . '/../services/HorarioService.php';
 
 class AdminController {
-    private $db;
     private $configModel;
 
     public function __construct() {
-        $this->db = Database::getConnection();
         $this->configModel = new Configuracion();
     }
 
@@ -18,39 +17,11 @@ class AdminController {
         // Obtener colores dinámicos
         $colores = $this->configModel->getColoresPersonalizados();
 
-        // Totales para los widgets (se cuentan personas reales, no cuentas de usuario:
-        // había cuentas de prueba con el rol Recepcionista sin recepcionista asociada).
-        // En el nuevo modelo no existen las tablas recepcionista ni estado en
-        // medico/paciente: todo vive en persona y la especialización.
-        $totales = [
-            'recepcionistas' => (int)($this->db->query(
-                "SELECT COUNT(*) FROM cuenta_usuario u
-                 JOIN rol r ON r.id_rol = u.id_rol
-                 JOIN persona p ON p.id_persona = u.id_persona
-                 WHERE r.nombre ILIKE 'recepc%' AND p.estado = 'Activo'"
-            )->fetchColumn() ?: 0),
-            'pacientes'      => (int)($this->db->query(
-                "SELECT COUNT(*) FROM paciente pa
-                 JOIN persona p ON p.id_persona = pa.id_persona
-                 WHERE p.estado = 'Activo'"
-            )->fetchColumn() ?: 0),
-            'medicos'        => (int)($this->db->query(
-                "SELECT COUNT(*) FROM medico m
-                 JOIN persona p ON p.id_persona = m.id_persona
-                 WHERE p.estado = 'Activo'"
-            )->fetchColumn() ?: 0),
-            'especialidades' => (int)($this->db->query("SELECT COUNT(*) FROM especialidades WHERE estado = 'Activo'")->fetchColumn() ?: 0),
-            'horarios'       => (int)($this->db->query("SELECT COUNT(*) FROM horario_atencion WHERE estado = 'Activo'")->fetchColumn() ?: 0),
-            'citas'          => (int)($this->db->query("SELECT COUNT(*) FROM cita WHERE estado NOT IN ('Cancelada')")->fetchColumn() ?: 0),
-        ];
-
-        $medicos = $this->db->query(
-            "SELECT m.id_medico, p.nombres, p.apellidos
-             FROM medico m
-             JOIN persona p ON p.id_persona = m.id_persona
-             WHERE p.estado = 'Activo'
-             ORDER BY p.apellidos"
-        )->fetchAll();
+        // Totales para los widgets (personas reales activas, no cuentas sueltas):
+        // se calculan en DashboardService componiendo los modelos de cada tabla.
+        $dashboard = new DashboardService();
+        $totales   = $dashboard->totales();
+        $medicos   = $dashboard->medicosActivos();
 
         // --- Calendario de atención: filtros por especialidad y por médico ---
         require_once __DIR__ . '/../models/Especialidad.php';
@@ -70,7 +41,7 @@ class AdminController {
             $medFiltro = 0;
         }
 
-        $horariosCal = (new Horario())->listar([
+        $horariosCal = (new HorarioService())->listar([
             'estado'       => 'Activo',
             'vigente'      => true,      // los vencidos ya no se atienden
             'medicoActivo' => true,      // un médico desactivado no se atiende

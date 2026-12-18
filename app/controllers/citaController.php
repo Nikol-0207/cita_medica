@@ -4,15 +4,17 @@ require_once __DIR__ . '/../helpers/ErroresBD.php';
 require_once __DIR__ . '/../models/Cita.php';
 require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../models/Horario.php';
-require_once __DIR__ . '/../models/Medico.php';
-require_once __DIR__ . '/../models/Paciente.php';
+require_once __DIR__ . '/../services/CitaService.php';
+require_once __DIR__ . '/../services/HorarioService.php';
+require_once __DIR__ . '/../services/MedicoService.php';
+require_once __DIR__ . '/../services/PacienteService.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 
 class CitaController {
     private $model;
 
     public function __construct() {
-        $this->model = new Cita();
+        $this->model = new CitaService();
     }
 
     // ----------------------------------------------------------------
@@ -50,11 +52,11 @@ class CitaController {
 
         // El médico solo ve SU agenda; el paciente solo las SUYAS.
         if ($esMedico) {
-            $medico = (new Medico())->idDeCuenta($_SESSION['user_id']);
+            $medico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
         }
         $paciente = 0;
         if ($esPaciente) {
-            $paciente = (new Paciente())->idDeCuenta($_SESSION['user_id']);
+            $paciente = (new PacienteService())->idDeCuenta($_SESSION['user_id']);
         }
 
         $filtros    = ['estado' => $estado, 'medico' => $medico, 'fecha' => $fecha,
@@ -99,7 +101,7 @@ class CitaController {
 
         $esPaciente  = Permisos::esPaciente();
         $colores     = (new Configuracion())->getColoresPersonalizados();
-        $horarioModel = new Horario();
+        $horarioModel = new HorarioService();
         $todosLosHorarios = $horarioModel->activosParaCita();
         $hayHorarios = !empty($todosLosHorarios);
 
@@ -107,9 +109,9 @@ class CitaController {
         $pacientePropio = null;
         $pacientes      = [];
         if ($esPaciente) {
-            $pacientePropio = (new Paciente())->idDeCuenta($_SESSION['user_id']);
+            $pacientePropio = (new PacienteService())->idDeCuenta($_SESSION['user_id']);
         } else {
-            $pacientes = (new Paciente())->activos();
+            $pacientes = (new PacienteService())->activos();
         }
 
         // Especialidades activas (el filtro siempre muestra todas las activas).
@@ -249,7 +251,7 @@ class CitaController {
         $errores = [];
 
         // --- Horario ---
-        $horario = $idHorario > 0 ? (new Horario())->porId($idHorario) : null;
+        $horario = $idHorario > 0 ? (new HorarioService())->porId($idHorario) : null;
         if (!$horario) {
             $errores[] = "Elija un horario válido.";
         } else {
@@ -282,14 +284,14 @@ class CitaController {
 
         // --- Paciente ---
         if ($esPaciente) {
-            $idPaciente = (new Paciente())->idDeCuenta($_SESSION['user_id']);
+            $idPaciente = (new PacienteService())->idDeCuenta($_SESSION['user_id']);
             if ($idPaciente <= 0) {
                 $errores[] = "Su cuenta no tiene un paciente vinculado.";
             }
         } elseif ($idPaciente <= 0) {
             $errores[] = "Elija el paciente.";
         } else {
-            $activos = array_column((new Paciente())->activos(), 'id_paciente');
+            $activos = array_column((new PacienteService())->activos(), 'id_paciente');
             if (!in_array($idPaciente, $activos, true)) {
                 $errores[] = "Ese paciente no existe o no está activo.";
             }
@@ -396,7 +398,7 @@ class CitaController {
         }
 
         $id       = ctype_digit($_POST['id_cita'] ?? '') ? (int)$_POST['id_cita'] : 0;
-        $idMedico = (new Medico())->idDeCuenta($_SESSION['user_id']);
+        $idMedico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
 
         try {
             $ok = $id > 0 && $idMedico > 0
@@ -436,7 +438,7 @@ class CitaController {
         }
 
         $id       = ctype_digit($_POST['id_cita'] ?? '') ? (int)$_POST['id_cita'] : 0;
-        $idMedico = $esMedico ? (new Medico())->idDeCuenta($_SESSION['user_id']) : 0;
+        $idMedico = $esMedico ? (new MedicoService())->idDeCuenta($_SESSION['user_id']) : 0;
 
         try {
             $ok = $id > 0
@@ -483,7 +485,7 @@ class CitaController {
         // El paciente solo puede cancelar las citas que son suyas.
         $idPaciente = 0;
         if (Permisos::esPaciente()) {
-            $idPaciente = (new Paciente())->idDeCuenta($_SESSION['user_id']);
+            $idPaciente = (new PacienteService())->idDeCuenta($_SESSION['user_id']);
         }
 
         try {

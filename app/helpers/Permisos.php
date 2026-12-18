@@ -1,5 +1,7 @@
 <?php
-require_once __DIR__ . '/../../config/Database.php';
+require_once __DIR__ . '/../models/CuentaUsuario.php';
+require_once __DIR__ . '/../models/RolPermiso.php';
+require_once __DIR__ . '/../models/Permiso.php';
 
 class Permisos {
 
@@ -48,15 +50,13 @@ class Permisos {
             return;
         }
 
-        $stmt = Database::getConnection()->prepare(
-            "SELECT p.codigo
-             FROM cuenta_usuario u
-             JOIN rol_permiso rp ON rp.id_rol = u.id_rol
-             JOIN permiso p      ON p.id_permiso = rp.id_permiso
-             WHERE u.id_cuenta_usuario = :id"
-        );
-        $stmt->execute([':id' => $_SESSION['user_id']]);
-        $_SESSION['permisos'] = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $cuenta = (new CuentaUsuario())->obtenerPorId($_SESSION['user_id']);
+        if (!$cuenta) {
+            return;
+        }
+
+        $idsPermiso = (new RolPermiso())->idsPermisosDeRol($cuenta['id_rol']);
+        $_SESSION['permisos'] = (new Permiso())->codigosPorIds($idsPermiso);
     }
 
     /**

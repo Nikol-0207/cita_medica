@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__ . '/../../config/Database.php';
 
+/**
+ * Modelo de la tabla `horario_atencion`.
+ * Incluye utilidades estáticas para días/horas y la grilla semanal.
+ */
 class Horario {
     private $db;
 
@@ -8,14 +12,124 @@ class Horario {
         $this->db = Database::getConnection();
     }
 
-    public function medicosActivos() {
+    public function obtenerPorId($id) {
+        $stmt = $this->db->prepare(
+            "SELECT id_horario, id_medico_especialidad, dia_semana,
+                    hora_inicio, hora_fin, duracion_cita, cantidad_fichas,
+                    estado, fecha_inicio, fecha_fin
+               FROM horario_atencion
+              WHERE id_horario = :id
+              LIMIT 1"
+        );
+        $stmt->execute([':id' => (int)$id]);
+        $fila = $stmt->fetch();
+        return $fila ?: null;
+    }
+
+    public function listarTodos() {
         return $this->db->query(
-            "SELECT m.id_medico, p.nombres, p.apellidos
-             FROM medico m
-             JOIN persona p ON p.id_persona = m.id_persona
-             WHERE p.estado = 'Activo'
-             ORDER BY p.apellidos, p.nombres"
+            "SELECT id_horario, id_medico_especialidad, dia_semana,
+                    hora_inicio, hora_fin, duracion_cita, cantidad_fichas,
+                    estado, fecha_inicio, fecha_fin
+               FROM horario_atencion
+              ORDER BY dia_semana, hora_inicio, id_horario"
         )->fetchAll();
+    }
+
+    public function listarPorIdsMedicoEspecialidad(array $idsMedicoEspecialidad, array $filtros = []) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $idsMedicoEspecialidad))));
+        if (!$ids) {
+            return [];
+        }
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $i => $id) {
+            $ph = ':me' . $i;
+            $placeholders[] = $ph;
+            $params[$ph] = $id;
+        }
+        $sql = "SELECT id_horario, id_medico_especialidad, dia_semana,
+                       hora_inicio, hora_fin, duracion_cita, cantidad_fichas,
+                       estado, fecha_inicio, fecha_fin
+                  FROM horario_atencion
+                 WHERE id_medico_especialidad IN (" . implode(', ', $placeholders) . ")";
+        if (!empty($filtros['estado']) && in_array($filtros['estado'], ['Activo', 'Inactivo'], true)) {
+            $sql .= " AND estado = :estado";
+            $params[':estado'] = $filtros['estado'];
+        }
+        if (!empty($filtros['vigente'])) {
+            $sql .= " AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE)";
+        }
+        $sql .= " ORDER BY dia_semana, hora_inicio, id_horario";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    public function crear(array $d) {
+        $stmt = $this->db->prepare(
+            "INSERT INTO horario_atencion
+                    (id_medico_especialidad, dia_semana, hora_inicio, hora_fin,
+                     duracion_cita, cantidad_fichas, estado, fecha_inicio, fecha_fin)
+             VALUES (:me, :dia, :ini, :fin, :dur, :fichas, 'Activo', CURRENT_DATE, :fecha_fin)
+             RETURNING id_horario"
+        );
+        $stmt->execute([
+            ':me'        => (int)$d['id_medico_especialidad'],
+            ':dia'       => (int)$d['dia_semana'],
+            ':ini'       => $d['hora_inicio'],
+            ':fin'       => $d['hora_fin'],
+            ':dur'       => (int)$d['duracion_cita'],
+            ':fichas'    => (int)$d['cantidad_fichas'],
+            ':fecha_fin' => $d['fecha_fin'] ?? null,
+        ]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /** ¿Alguno de esos medico_especialidad tiene horario activo solapado ese día? */
+    public function existeActivoEnRangoPorIds(array $idsMedicoEspecialidad, $diaNum, $horaInicio, $horaFin) {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $idsMedicoEspecialidad))));
+        if (!$ids) {
+            return false;
+        }
+        $placeholders = [];
+        $params = [
+            ':dia' => (int)$diaNum,
+            ':fin' => $horaFin,
+            ':ini' => $horaInicio,
+        ];
+        foreach ($ids as $i => $id) {
+            $ph = ':me' . $i;
+            $placeholders[] = $ph;
+            $params[$ph] = $id;
+        }
+        $sql = "SELECT 1
+                  FROM horario_atencion
+                 WHERE id_medico_especialidad IN (" . implode(', ', $placeholders) . ")
+                   AND dia_semana = :dia
+                   AND estado = 'Activo'
+                   AND hora_inicio < :fin
+                   AND hora_fin > :ini
+                 LIMIT 1";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    public function existePorMedicoEspecialidad($idMedicoEspecialidad) {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM horario_atencion
+              WHERE id_medico_especialidad = :me
+              LIMIT 1"
+        );
+        $stmt->execute([':me' => (int)$idMedicoEspecialidad]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    public function contarActivos() {
+        return (int)$this->db->query(
+            "SELECT COUNT(*) FROM horario_atencion WHERE estado = 'Activo'"
+        )->fetchColumn();
     }
 
     /** Días válidos (nombres; la BD guarda el número ISO 1..7). */
@@ -44,118 +158,6 @@ class Horario {
     }
 
     /**
-     * Opciones del formulario: cada médico con cada una de sus especialidades
-     * activas, tal como se muestra en el ejemplo ("Doctor1 Swift - PEDIATRIA").
-     */
-    public function opcionesMedicoEspecialidad() {
-        return $this->db->query(
-            "SELECT me.id_medico, me.id_especialidad,
-                    p.nombres, p.apellidos, e.nombre AS especialidad
-             FROM medico_especialidad me
-             JOIN medico m         ON m.id_medico       = me.id_medico
-             JOIN persona p        ON p.id_persona      = m.id_persona
-             JOIN especialidades e ON e.id_especialidad = me.id_especialidad
-             WHERE me.estado = 'Activo' AND p.estado = 'Activo' AND e.estado = 'Activo'
-             ORDER BY p.apellidos, p.nombres, e.nombre"
-        )->fetchAll();
-    }
-
-    /** ¿Ya tiene ese médico un horario activo ese día que se solape con el rango? */
-    public function haySolape($idMedico, $dia, $ini, $fin) {
-        $diaNum = self::diaANumero($dia);
-        if ($diaNum <= 0) {
-            return false;
-        }
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM horario_atencion h
-              JOIN medico_especialidad me ON me.id_medico_especialidad = h.id_medico_especialidad
-              WHERE me.id_medico = :med AND h.dia_semana = :dia AND h.estado = 'Activo'
-                AND h.hora_inicio < :fin AND h.hora_fin > :ini
-              LIMIT 1"
-        );
-        $stmt->execute([
-            ':med' => (int)$idMedico,
-            ':dia' => $diaNum,
-            ':fin' => $fin,
-            ':ini' => $ini,
-        ]);
-        return (bool)$stmt->fetchColumn();
-    }
-
-    /**
-     * Registra un horario.
-     * - dia_semana se guarda como número ISO (1..7): el nombre viene del formulario.
-     * - cantidad_fichas se calcula aquí con el mismo criterio que el trigger
-     *   trg_calcular_fichas_horario (FLOOR): fichas COMPLETAS de duracion_cita
-     *   minutos que caben en el rango. Si el valor superara lo que cabe, la BD
-     *   rechaza el INSERT.
-     * - fecha_fin vacía = sin vencimiento (NULL en la BD).
-     */
-    public function crear(array $d) {
-        $diaNum = self::diaANumero($d['dia_semana'] ?? 0);
-        if ($diaNum <= 0) {
-            throw new InvalidArgumentException('Día de la semana no válido.');
-        }
-
-        // id_medico_especialidad: se recibe directo o se resuelve con medico + especialidad.
-        $idMe = (int)($d['id_medico_especialidad'] ?? 0);
-        if ($idMe <= 0) {
-            $stmt = $this->db->prepare(
-                "SELECT id_medico_especialidad FROM medico_especialidad
-                  WHERE id_medico = :med AND id_especialidad = :esp AND estado = 'Activo'
-                  LIMIT 1"
-            );
-            $stmt->execute([
-                ':med' => (int)($d['id_medico'] ?? 0),
-                ':esp' => (int)($d['id_especialidad'] ?? 0),
-            ]);
-            $idMe = (int)$stmt->fetchColumn();
-            if ($idMe <= 0) {
-                throw new InvalidArgumentException('El médico no tiene esa especialidad asignada.');
-            }
-        }
-
-        $ini  = substr((string)$d['hora_inicio'], 0, 5);
-        $fin  = substr((string)$d['hora_fin'], 0, 5);
-        $dur  = max(1, (int)$d['duracion_cita']);
-
-        $minIni = (int)substr($ini, 0, 2) * 60 + (int)substr($ini, 3, 2);
-        $minFin = (int)substr($fin, 0, 2) * 60 + (int)substr($fin, 3, 2);
-        if ($minFin <= $minIni) {
-            throw new InvalidArgumentException('La hora final debe ser posterior a la hora inicial.');
-        }
-        // Mismo cálculo que hace trg_calcular_fichas_horario: si no cabe ni
-        // una ficha completa, la BD lo rechaza ("duración excede el horario").
-        $fichas = intdiv($minFin - $minIni, $dur);
-        if ($fichas < 1) {
-            throw new InvalidArgumentException('La duración de la cita excede el horario de atención.');
-        }
-
-        $fechaFin = trim((string)($d['fecha_fin'] ?? ''));
-        if ($fechaFin === '' || $fechaFin === '0000-00-00') {
-            $fechaFin = null;
-        }
-
-        $stmt = $this->db->prepare(
-            "INSERT INTO horario_atencion
-                    (id_medico_especialidad, dia_semana, hora_inicio, hora_fin,
-                     duracion_cita, cantidad_fichas, estado, fecha_inicio, fecha_fin)
-             VALUES (:me, :dia, :ini, :fin, :dur, :fichas, 'Activo', CURRENT_DATE, :fecha_fin)
-             RETURNING id_horario"
-        );
-        $stmt->execute([
-            ':me'        => $idMe,
-            ':dia'       => $diaNum,
-            ':ini'       => $ini . ':00',
-            ':fin'       => $fin . ':00',
-            ':dur'       => $dur,
-            ':fichas'    => $fichas,
-            ':fecha_fin' => $fechaFin,
-        ]);
-        return (int)$stmt->fetchColumn();
-    }
-
-    /**
      * ¿Está vigente hoy el horario?
      * fecha_fin NULL = sin vencimiento → siempre vigente.
      */
@@ -164,150 +166,11 @@ class Horario {
     }
 
     /**
-     * Un horario activo con su doctor y especialidad (para elegir al reservar cita).
-     * - dia_semana viene como nombre (alias CASE) para que las vistas no cambien.
-     * - cantidad_fichas se recalcula con FLOOR (el mismo criterio que
-     *   trg_calcular_fichas_horario) por si las filas antiguas quedaron mal.
-     */
-    public function porId($idHorario) {
-        $stmt = $this->db->prepare(
-            "SELECT h.id_horario, me.id_medico, h.id_medico_especialidad,
-                    me.id_especialidad,
-                    CASE h.dia_semana
-                        WHEN 1 THEN 'Lunes' WHEN 2 THEN 'Martes' WHEN 3 THEN 'Miércoles'
-                        WHEN 4 THEN 'Jueves' WHEN 5 THEN 'Viernes' WHEN 6 THEN 'Sábado'
-                        ELSE 'Domingo' END AS dia_semana,
-                    h.hora_inicio, h.hora_fin, h.duracion_cita,
-                    FLOOR(EXTRACT(EPOCH FROM (h.hora_fin - h.hora_inicio)) / 60.0
-                         / GREATEST(h.duracion_cita, 1))::int AS cantidad_fichas,
-                    h.fecha_inicio, h.fecha_fin,
-                    p.nombres, p.apellidos, e.nombre AS especialidad
-             FROM horario_atencion h
-             JOIN medico_especialidad me ON me.id_medico_especialidad = h.id_medico_especialidad
-             JOIN medico m               ON m.id_medico       = me.id_medico
-             JOIN persona p              ON p.id_persona      = m.id_persona
-             JOIN especialidades e       ON e.id_especialidad = me.id_especialidad
-             WHERE h.id_horario = :id AND h.estado = 'Activo'
-               AND p.estado = 'Activo' AND e.estado = 'Activo'"
-        );
-        $stmt->execute([':id' => (int)$idHorario]);
-        $fila = $stmt->fetch();
-        return $fila ?: null;
-    }
-
-    /** Horarios activos, listos para mostrar en el selector de nueva cita. */
-    public function activosParaCita() {
-        return $this->db->query(
-            "SELECT h.id_horario, me.id_medico, me.id_especialidad,
-                    CASE h.dia_semana
-                        WHEN 1 THEN 'Lunes' WHEN 2 THEN 'Martes' WHEN 3 THEN 'Miércoles'
-                        WHEN 4 THEN 'Jueves' WHEN 5 THEN 'Viernes' WHEN 6 THEN 'Sábado'
-                        ELSE 'Domingo' END AS dia_semana,
-                    h.hora_inicio, h.hora_fin,
-                    h.duracion_cita,
-                    FLOOR(EXTRACT(EPOCH FROM (h.hora_fin - h.hora_inicio)) / 60.0
-                         / GREATEST(h.duracion_cita, 1))::int AS cantidad_fichas,
-                    h.fecha_fin,
-                    p.nombres, p.apellidos, e.nombre AS especialidad
-             FROM horario_atencion h
-             JOIN medico_especialidad me ON me.id_medico_especialidad = h.id_medico_especialidad
-             JOIN medico m               ON m.id_medico       = me.id_medico
-             JOIN persona p              ON p.id_persona      = m.id_persona
-             JOIN especialidades e       ON e.id_especialidad = me.id_especialidad
-             WHERE h.estado = 'Activo' AND p.estado = 'Activo' AND e.estado = 'Activo'
-               AND (h.fecha_fin IS NULL OR h.fecha_fin >= CURRENT_DATE)
-             ORDER BY h.dia_semana, h.hora_inicio, p.apellidos"
-        )->fetchAll();
-    }
-
-    /**
-     * Horarios de atención con filtros opcionales:
-     *  - estado : 'Activo' | 'Inactivo' | '' (todos)
-     *  - medico : id del médico
-     * Ordena por día de la semana (de lunes a domingo) y luego por hora.
-     */
-    public function listar(array $f = []) {
-        $sql = "SELECT h.id_horario, me.id_medico,
-                       CASE h.dia_semana
-                           WHEN 1 THEN 'Lunes' WHEN 2 THEN 'Martes' WHEN 3 THEN 'Miércoles'
-                           WHEN 4 THEN 'Jueves' WHEN 5 THEN 'Viernes' WHEN 6 THEN 'Sábado'
-                           ELSE 'Domingo' END AS dia_semana,
-                       h.hora_inicio, h.hora_fin,
-                       h.duracion_cita,
-                       FLOOR(EXTRACT(EPOCH FROM (h.hora_fin - h.hora_inicio)) / 60.0
-                            / GREATEST(h.duracion_cita, 1))::int AS cantidad_fichas,
-                       h.estado, h.fecha_inicio, h.fecha_fin,
-                       p.nombres, p.apellidos,
-                       e.nombre AS especialidad,
-                       -- Fichas (tramos de duracion_cita) que ya ocupó una cita de este horario
-                       (SELECT COALESCE(SUM(GREATEST(1, FLOOR(
-                                    EXTRACT(EPOCH FROM (c.hora_fin - c.hora_inicio)) / 60.0
-                                    / GREATEST(h.duracion_cita, 1)))), 0)
-                          FROM cita c
-                         WHERE c.id_horario = h.id_horario
-                           AND c.estado <> 'Cancelada')::int AS fichas_reservadas
-                FROM horario_atencion h
-                JOIN medico_especialidad me ON me.id_medico_especialidad = h.id_medico_especialidad
-                JOIN medico m               ON m.id_medico       = me.id_medico
-                JOIN persona p              ON p.id_persona      = m.id_persona
-                JOIN especialidades e       ON e.id_especialidad = me.id_especialidad
-                WHERE 1 = 1";
-
-        $params = [];
-
-        if (!empty($f['estado']) && in_array($f['estado'], ['Activo', 'Inactivo'], true)) {
-            $sql .= " AND h.estado = :estado";
-            $params[':estado'] = $f['estado'];
-        }
-        if (!empty($f['medico'])) {
-            $sql .= " AND me.id_medico = :medico";
-            $params[':medico'] = (int)$f['medico'];
-        }
-        if (!empty($f['especialidad'])) {
-            $sql .= " AND me.id_especialidad = :especialidad";
-            $params[':especialidad'] = (int)$f['especialidad'];
-        }
-        // Solo horarios vigentes (sin fecha límite o no vencidos).
-        if (!empty($f['vigente'])) {
-            $sql .= " AND (h.fecha_fin IS NULL OR h.fecha_fin >= CURRENT_DATE)";
-        }
-        // Solo horarios de médicos activos (un médico desactivado se oculta
-        // de la reserva y del calendario; sus citas existentes se conservan).
-        if (!empty($f['medicoActivo'])) {
-            $sql .= " AND p.estado = 'Activo'";
-        }
-
-        $sql .= " ORDER BY h.dia_semana, h.hora_inicio, p.apellidos";
-
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
-    }
-
-    // ----------------------------------------------------------------
-    // CALENDARIO SEMANAL (dashboard)
-    // ----------------------------------------------------------------
-
-    /** Especialidades activas que al menos tienen un horario de atención. */
-    public function especialidadesConHorario() {
-        return $this->db->query(
-            "SELECT DISTINCT e.id_especialidad, e.nombre
-             FROM especialidades e
-             JOIN medico_especialidad me ON me.id_especialidad = e.id_especialidad
-             JOIN horario_atencion h     ON h.id_medico_especialidad = me.id_medico_especialidad
-             WHERE e.estado = 'Activo' AND h.estado = 'Activo'
-               AND (h.fecha_fin IS NULL OR h.fecha_fin >= CURRENT_DATE)
-             ORDER BY e.nombre"
-        )->fetchAll();
-    }
-
-    /**
      * Convierte los horarios en una grilla semanal:
      *   filas  = tramos de una hora (08:00 - 09:00, ...)
      *   dias   = Lunes ... Domingo
      *   celdas = [indiceDia][indiceFila] => items (doctor, especialidad, rango)
      * Si un horario abarca 08:00-10:00, ocupa las filas 08:00-09:00 y 09:00-10:00.
-     * Los horarios llegan con dia_semana ya convertido a nombre (alias SQL).
      */
     public static function armarCalendario(array $horarios) {
         $dias  = self::dias();
@@ -323,8 +186,8 @@ class Horario {
             $max = max($max, self::aMinutos($h['hora_fin']));
         }
 
-        $ini = intdiv($min, 60) * 60;                                  // hora exacta
-        $fin = (intdiv($max, 60) + ($max % 60 > 0 ? 1 : 0)) * 60;      // redondeada hacia arriba
+        $ini = intdiv($min, 60) * 60;
+        $fin = (intdiv($max, 60) + ($max % 60 > 0 ? 1 : 0)) * 60;
 
         $filas = [];
         for ($t = $ini; $t < $fin && $t < 24 * 60; $t += 60) {
@@ -361,7 +224,7 @@ class Horario {
             $hf = self::aMinutos($h['hora_fin']);
 
             foreach ($filas as $i => $f) {
-                if ($hi < $f['fin'] && $hf > $f['ini']) {   // solape de la fila con el horario
+                if ($hi < $f['fin'] && $hf > $f['ini']) {
                     $celdas[$d][$i][] = [
                         'id_medico'     => $idMed,
                         'nombre'        => 'Dr(a). ' . $h['nombres'] . ' ' . $h['apellidos'],
@@ -376,7 +239,6 @@ class Horario {
             }
         }
 
-        // Doctores ordenados alfabéticamente para la leyenda
         uasort($doctores, fn($a, $b) => strcasecmp($a['nombre'], $b['nombre']));
 
         return ['filas' => $filas, 'dias' => $dias, 'celdas' => $celdas, 'doctores' => $doctores];

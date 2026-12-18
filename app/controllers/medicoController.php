@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../models/Medico.php';
+require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
@@ -7,7 +7,7 @@ class MedicoController {
     private $model;
 
     public function __construct() {
-        $this->model = new Medico();
+        $this->model = new MedicoService();
     }
 
     public function listar() {
