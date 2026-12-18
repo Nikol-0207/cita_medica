@@ -146,6 +146,13 @@ $iconoEquipo = function ($tipo) {
                 <a href="index.php?route=bitacora_acceso" class="config-tab active" aria-current="page">📋 Bitácora de acceso</a>
             </nav>
 
+            <?php if (!empty($errorRegistro)): ?>
+                <div class="alert-box alert-err">
+                    El último inicio de sesión no se pudo registrar en la bitácora.
+                    Detalle: <?= $attr($errorRegistro) ?>
+                </div>
+            <?php endif; ?>
+
             <?php if (!empty($error)): ?>
                 <div class="alert-box alert-err"><?= $attr($error) ?></div>
             <?php endif; ?>

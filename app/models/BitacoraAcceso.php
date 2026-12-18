@@ -12,8 +12,10 @@ class BitacoraAcceso {
     }
 
     /**
-     * Crea la tabla si no existe y agrega las columnas que falten cuando
-     * en la base ya existe una versión anterior de `bitacora_acceso`.
+     * Crea la tabla si no existe y normaliza una versión anterior/incompatible
+     * de `bitacora_acceso`: agrega columnas faltantes, corrige tipos, quita
+     * columnas obligatorias heredadas que impiden insertar, elimina unicidad
+     * que impediría registrar varios accesos y asegura la secuencia del id.
      * Solo opera sobre esta tabla.
      */
     public function asegurarEsquema() {
@@ -21,39 +23,130 @@ class BitacoraAcceso {
             "CREATE TABLE IF NOT EXISTS bitacora_acceso (
                 id_acceso          BIGSERIAL PRIMARY KEY,
                 id_cuenta_usuario  INT REFERENCES cuenta_usuario(id_cuenta_usuario) ON DELETE SET NULL,
-                usuario            VARCHAR(60)  NOT NULL,
-                nombre_completo    VARCHAR(200),
-                rol                VARCHAR(60),
-                correo             VARCHAR(150),
-                ci                 VARCHAR(20),
-                fecha_acceso       TIMESTAMP    NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/La_Paz'),
-                ip                 VARCHAR(45),
-                tipo_dispositivo   VARCHAR(30),
-                sistema_operativo  VARCHAR(80),
-                navegador          VARCHAR(100),
+                usuario            TEXT          NOT NULL,
+                nombre_completo    TEXT,
+                rol                TEXT,
+                correo             TEXT,
+                ci                 TEXT,
+                fecha_acceso       TIMESTAMP     NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/La_Paz'),
+                ip                 TEXT,
+                tipo_dispositivo   TEXT,
+                sistema_operativo  TEXT,
+                navegador          TEXT,
                 user_agent         TEXT
             )"
         );
 
-        $columnas = [
-            'id_acceso'         => 'BIGSERIAL',
-            'id_cuenta_usuario' => 'INT',
-            'usuario'           => 'VARCHAR(60)',
-            'nombre_completo'   => 'VARCHAR(200)',
-            'rol'               => 'VARCHAR(60)',
-            'correo'            => 'VARCHAR(150)',
-            'ci'                => 'VARCHAR(20)',
-            'fecha_acceso'      => "TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'America/La_Paz')",
-            'ip'                => 'VARCHAR(45)',
-            'tipo_dispositivo'  => 'VARCHAR(30)',
-            'sistema_operativo' => 'VARCHAR(80)',
-            'navegador'         => 'VARCHAR(100)',
-            'user_agent'        => 'TEXT',
+        $columnas = $this->columnasActuales();
+
+        // La bitácora debe permitir varios accesos por usuario y no debe
+        // arrastrar checks/unicidades de una versión anterior. Se quitan
+        // antes de cambiar tipos para que no interfieran con la conversión.
+        $this->quitarRestriccionesDeUnicidadYChequeo();
+
+        $objetivo = [
+            'id_acceso'         => ['add' => 'BIGSERIAL', 'tipo' => 'entero'],
+            'id_cuenta_usuario' => ['add' => 'INT',       'tipo' => 'entero'],
+            'usuario'           => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'nombre_completo'   => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'rol'               => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'correo'            => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'ci'                => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'fecha_acceso'      => ['add' => "TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'America/La_Paz')", 'tipo' => 'fecha'],
+            'ip'                => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'tipo_dispositivo'  => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'sistema_operativo' => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'navegador'         => ['add' => 'TEXT',      'tipo' => 'texto'],
+            'user_agent'        => ['add' => 'TEXT',      'tipo' => 'texto'],
         ];
-        foreach ($columnas as $columna => $tipo) {
-            $this->db->exec(
-                "ALTER TABLE bitacora_acceso ADD COLUMN IF NOT EXISTS {$columna} {$tipo}"
-            );
+
+        foreach ($objetivo as $columna => $def) {
+            $id = $this->identificador($columna);
+            if (!isset($columnas[$columna])) {
+                $this->db->exec("ALTER TABLE bitacora_acceso ADD COLUMN {$id} {$def['add']}");
+                continue;
+            }
+
+            $actual = $columnas[$columna];
+            $dataType = (string)($actual['data_type'] ?? '');
+            $necesitaCambio = false;
+
+            if ($def['tipo'] === 'texto') {
+                $necesitaCambio = !in_array($dataType, ['text', 'character varying', 'character', 'citext'], true);
+                if ($necesitaCambio) {
+                    $this->db->exec(
+                        "ALTER TABLE bitacora_acceso ALTER COLUMN {$id} TYPE TEXT USING ({$id})::text"
+                    );
+                }
+            } elseif ($def['tipo'] === 'entero') {
+                $necesitaCambio = !in_array($dataType, ['smallint', 'integer', 'bigint'], true);
+                if ($necesitaCambio) {
+                    if ($columna !== 'id_acceso' && ($actual['is_nullable'] ?? 'YES') === 'NO') {
+                        $this->db->exec("ALTER TABLE bitacora_acceso ALTER COLUMN {$id} DROP NOT NULL");
+                    }
+                    $this->db->exec(
+                        "ALTER TABLE bitacora_acceso ALTER COLUMN {$id} TYPE BIGINT
+                         USING (CASE WHEN ({$id})::text ~ '^-?[0-9]+$' THEN ({$id})::text::bigint ELSE NULL END)"
+                    );
+                }
+            } elseif ($def['tipo'] === 'fecha') {
+                $necesitaCambio = strpos($dataType, 'timestamp') !== 0;
+                if ($necesitaCambio) {
+                    if (($actual['is_nullable'] ?? 'YES') === 'NO') {
+                        $this->db->exec("ALTER TABLE bitacora_acceso ALTER COLUMN {$id} DROP NOT NULL");
+                    }
+                    $expresion = $dataType === 'date'
+                        ? "({$id})::timestamp"
+                        : "(CASE WHEN ({$id})::text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+                                  THEN ({$id})::text::timestamp ELSE NULL END)";
+                    $this->db->exec(
+                        "ALTER TABLE bitacora_acceso ALTER COLUMN {$id} TYPE TIMESTAMP WITHOUT TIME ZONE USING {$expresion}"
+                    );
+                }
+            }
+        }
+
+        // Columnas heredadas que no usamos: si eran obligatorias y sin valor
+        // por defecto, bloquearían todos los INSERT. Se dejan opcionales para
+        // conservar los registros anteriores.
+        foreach ($columnas as $columna => $actual) {
+            if (isset($objetivo[$columna])) {
+                continue;
+            }
+            $esObligatoria = ($actual['is_nullable'] ?? 'YES') === 'NO';
+            $sinDefault    = ($actual['column_default'] ?? null) === null;
+            $noGenerada    = ($actual['is_generated'] ?? 'NEVER') === 'NEVER';
+            $noIdentidad   = ($actual['is_identity'] ?? 'NO') === 'NO';
+            if ($esObligatoria && $sinDefault && $noGenerada && $noIdentidad) {
+                $this->db->exec(
+                    "ALTER TABLE bitacora_acceso ALTER COLUMN " . $this->identificador($columna) . " DROP NOT NULL"
+                );
+            }
+        }
+
+        // El id debe generarse solo aunque la tabla viniera de otra versión.
+        $columnas = $this->columnasActuales();
+        if (isset($columnas['id_acceso'])) {
+            $idAcceso = $columnas['id_acceso'];
+            $tieneDefault = ($idAcceso['column_default'] ?? null) !== null
+                || ($idAcceso['is_identity'] ?? 'NO') === 'YES';
+            if (!$tieneDefault) {
+                $this->db->exec("CREATE SEQUENCE IF NOT EXISTS bitacora_acceso_id_acceso_seq");
+                $this->db->exec(
+                    "ALTER TABLE bitacora_acceso
+                     ALTER COLUMN id_acceso SET DEFAULT nextval('bitacora_acceso_id_acceso_seq')"
+                );
+                $this->db->exec(
+                    "ALTER SEQUENCE bitacora_acceso_id_acceso_seq OWNED BY bitacora_acceso.id_acceso"
+                );
+                $this->db->exec(
+                    "SELECT setval(
+                        'bitacora_acceso_id_acceso_seq',
+                        COALESCE((SELECT MAX(id_acceso) FROM bitacora_acceso), 0) + 1,
+                        false
+                    )"
+                );
+            }
         }
 
         $this->db->exec(
@@ -120,5 +213,80 @@ class BitacoraAcceso {
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    /** Columnas actuales de la tabla en el esquema activo. */
+    private function columnasActuales() {
+        $stmt = $this->db->query(
+            "SELECT column_name, data_type, is_nullable, column_default,
+                    is_identity, is_generated
+               FROM information_schema.columns
+              WHERE table_schema = current_schema()
+                AND table_name = 'bitacora_acceso'"
+        );
+        $columnas = [];
+        foreach ($stmt->fetchAll() as $fila) {
+            $columnas[$fila['column_name']] = $fila;
+        }
+        return $columnas;
+    }
+
+    /** Elimina checks y unicidades heredadas que no aplican a una bitácora. */
+    private function quitarRestriccionesDeUnicidadYChequeo() {
+        // Una llave primaria heredada sobre otra columna (p. ej. usuario)
+        // impediría registrar más de un acceso por usuario.
+        $stmt = $this->db->query(
+            "SELECT conname
+               FROM pg_constraint
+              WHERE conrelid = 'bitacora_acceso'::regclass
+                AND contype = 'p'
+                AND NOT EXISTS (
+                    SELECT 1
+                      FROM unnest(conkey) AS k
+                      JOIN pg_attribute a
+                        ON a.attrelid = conrelid AND a.attnum = k
+                     WHERE a.attname = 'id_acceso'
+                )"
+        );
+        foreach ($stmt->fetchAll() as $fila) {
+            $this->db->exec(
+                "ALTER TABLE bitacora_acceso DROP CONSTRAINT IF EXISTS "
+                . $this->identificador($fila['conname'])
+            );
+        }
+
+        $stmt = $this->db->query(
+            "SELECT conname, contype
+               FROM pg_constraint
+              WHERE conrelid = 'bitacora_acceso'::regclass
+                AND contype IN ('u', 'c', 'x')"
+        );
+        foreach ($stmt->fetchAll() as $fila) {
+            $this->db->exec(
+                "ALTER TABLE bitacora_acceso DROP CONSTRAINT IF EXISTS "
+                . $this->identificador($fila['conname'])
+            );
+        }
+
+        $stmt = $this->db->query(
+            "SELECT c.relname
+               FROM pg_index i
+               JOIN pg_class c ON c.oid = i.indexrelid
+              WHERE i.indrelid = 'bitacora_acceso'::regclass
+                AND i.indisunique
+                AND NOT i.indisprimary
+                AND NOT EXISTS (
+                    SELECT 1 FROM pg_constraint con
+                     WHERE con.conindid = i.indexrelid
+                )"
+        );
+        foreach ($stmt->fetchAll() as $fila) {
+            $this->db->exec("DROP INDEX IF EXISTS " . $this->identificador($fila['relname']));
+        }
+    }
+
+    /** Escapa un identificador para usarlo en DDL. */
+    private function identificador($nombre) {
+        return '"' . str_replace('"', '""', (string)$nombre) . '"';
     }
 }

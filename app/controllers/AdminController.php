@@ -117,6 +117,8 @@ class AdminController {
         $desde = trim((string)($_GET['desde'] ?? ''));
         $hasta = trim((string)($_GET['hasta'] ?? ''));
         $error = null;
+        $errorRegistro = $_SESSION['bitacora_ultimo_error'] ?? null;
+        unset($_SESSION['bitacora_ultimo_error']);
         $bitacora = [];
 
         try {
