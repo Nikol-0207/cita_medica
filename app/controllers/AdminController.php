@@ -3,6 +3,7 @@ require_once __DIR__ . '/../models/Configuracion.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../services/DashboardService.php';
 require_once __DIR__ . '/../services/HorarioService.php';
+require_once __DIR__ . '/../services/BitacoraAccesoService.php';
 
 class AdminController {
     private $configModel;
@@ -106,5 +107,38 @@ class AdminController {
 
         $colores = $this->configModel->getColoresPersonalizados();
         require_once __DIR__ . '/../views/admin/configuraciones.php';
+    }
+
+    /** Configuración > Bitácora de acceso, con filtro por rango de fechas. */
+    public function bitacoraAcceso() {
+        Permisos::exigir('config.sistema');
+        require_once __DIR__ . '/../helpers/Paginador.php';
+
+        $desde = trim((string)($_GET['desde'] ?? ''));
+        $hasta = trim((string)($_GET['hasta'] ?? ''));
+        $error = null;
+        $bitacora = [];
+
+        try {
+            $resultado = (new BitacoraAccesoService())->obtenerListado($desde, $hasta);
+            $bitacora  = $resultado['registros'];
+            $desde     = $resultado['desde'];
+            $hasta     = $resultado['hasta'];
+            $error     = $resultado['error'];
+        } catch (Throwable $e) {
+            error_log('Bitácora de acceso: ' . $e->getMessage());
+            $esTablaFaltante = (string)$e->getCode() === '42P01'
+                || stripos($e->getMessage(), 'bitacora_acceso') !== false;
+            $error = $esTablaFaltante
+                ? 'La tabla de la bitácora de acceso aún no existe. Ejecuta sql/2026-12-18_bitacora_acceso.sql en la base de datos.'
+                : 'No se pudo consultar la bitácora de acceso. Intenta nuevamente.';
+        }
+
+        $pag       = Paginador::cortar($bitacora);
+        $colores   = $this->configModel->getColoresPersonalizados();
+        $seccion   = 'bitacora';
+        $hayFiltro = ($desde !== '' || $hasta !== '');
+
+        require_once __DIR__ . '/../views/admin/bitacora_acceso.php';
     }
 }

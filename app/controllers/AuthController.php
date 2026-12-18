@@ -3,6 +3,7 @@ require_once __DIR__ . '/../services/UsuarioService.php';
 require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../services/PacienteService.php';
 require_once __DIR__ . '/../services/RecepcionistaService.php';
+require_once __DIR__ . '/../services/BitacoraAccesoService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 require_once __DIR__ . '/../models/Configuracion.php';
 
@@ -32,6 +33,12 @@ class AuthController {
                 $_SESSION['user_id']    = $usuario['id_cuenta_usuario'];
                 $_SESSION['user_name']  = $usuario['nombre'];
                 $_SESSION['user_role']  = $usuario['rol'];
+
+                // Registra quién accede, cuándo y desde qué equipo.
+                (new BitacoraAccesoService())->registrarAcceso(
+                    (int)$usuario['id_cuenta_usuario'],
+                    $usuario
+                );
 
                 header("Location: index.php?route=" . Permisos::inicio());
             exit;

@@ -81,6 +81,10 @@ switch ($route) {
         require_once ROOT_PATH . '/app/controllers/AdminController.php';
         (new AdminController())->configuraciones();
         break;
+    case 'bitacora_acceso':
+        require_once ROOT_PATH . '/app/controllers/AdminController.php';
+        (new AdminController())->bitacoraAcceso();
+        break;
     case 'avatar':
         require_once ROOT_PATH . '/app/controllers/AuthController.php';
         (new AuthController())->avatar();

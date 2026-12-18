@@ -101,6 +101,36 @@
             transition: opacity 0.2s;
         }
         .btn-save-colors:hover { opacity: 0.9; }
+
+        .config-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .config-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 10px 16px;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            background: #fff;
+            color: #334155;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all .2s;
+        }
+        .config-tab:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .config-tab.active {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
     </style>
 </head>
 <body>
@@ -122,6 +152,7 @@
         <nav class="sidebar-menu">
             <a href="index.php?route=admin" class="menu-item"><span class="icon">📊</span><span>Dashboard</span></a>
             <a href="index.php?route=configuraciones" class="menu-item active"><span class="icon">⚙️</span><span>Configuración</span></a>
+            <a href="index.php?route=bitacora_acceso" class="menu-item"><span class="icon">📋</span><span>Bitácora de acceso</span></a>
             <a href="index.php?route=logout" class="menu-item btn-logout"><span class="icon">🚪</span><span>Cerrar sesión</span></a>
         </nav>
     </aside>
@@ -133,6 +164,12 @@
         </header>
 
         <div class="content-body">
+            <h1 class="page-title">Configuración</h1>
+            <nav class="config-tabs" aria-label="Secciones de configuración">
+                <a href="index.php?route=configuraciones" class="config-tab active" aria-current="page">🎨 Apariencia</a>
+                <a href="index.php?route=bitacora_acceso" class="config-tab">📋 Bitácora de acceso</a>
+            </nav>
+
             <?php if (!empty($mensaje)): ?>
                 <div style="background: #D1FAE5; color: #065F46; padding: 12px; border-radius: 6px; margin-bottom: 20px; font-weight: 500;">
                     ✓ <?= htmlspecialchars($mensaje) ?>
