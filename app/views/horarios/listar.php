@@ -1,8 +1,9 @@
 <?php
 // Espera: $horarios, $pag, $medicos, $especialidades, $filtros, $hayFiltros,
 //         $colores, $mensajeExito, $mensajeError
-$esMedico   = $esMedico ?? false;     // el médico solo ve su propio horario
-$esPaciente = $esPaciente ?? false;
+$esMedico      = $esMedico ?? false;     // el médico solo ve su propio horario
+$esPaciente    = $esPaciente ?? false;
+$agendaSemanal = $agendaSemanal ?? null;
 $titulo     = $esMedico ? 'Mi horario' : ($esPaciente ? 'Horarios de atención' : 'Listado de horarios');
 $puedeCrear = Permisos::tiene('horarios.gestionar');
 $f = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
@@ -50,6 +51,17 @@ $f = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
             <?php endif; ?>
             <?php if (!empty($mensajeError)): ?>
                 <div class="alert-box alert-err"><?= htmlspecialchars($mensajeError) ?></div>
+            <?php endif; ?>
+
+            <?php if ($esMedico && $agendaSemanal): ?>
+                <?php
+                    $agendaRuta  = 'horarios';
+                    $agendaQuery = [
+                        'estado'       => $filtros['estado'] ?? '',
+                        'especialidad' => !empty($filtros['especialidad']) ? $filtros['especialidad'] : '',
+                    ];
+                    require __DIR__ . '/../partials/agenda_semanal_medico.php';
+                ?>
             <?php endif; ?>
 
             <div class="panel-box panel-azul">

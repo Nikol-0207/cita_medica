@@ -46,8 +46,21 @@ class HorarioController {
             $especialidad = 0;
         }
 
-        $filtros    = ['estado' => $estado, 'medico' => $medico, 'especialidad' => $especialidad];
+        $filtros    = ['estado'=>$estado, 'medico'=>$medico, 'especialidad'=>$especialidad];
         $hayFiltros = ($estado !== '' || $especialidad > 0 || (!$esMedico && $medico > 0));
+
+        // Agenda semanal del médico (también visible desde "Mi horario").
+        $agendaSemanal = null;
+        $semanaParam   = trim($_GET['semana'] ?? '');
+        if ($semanaParam !== '') {
+            $dSem = DateTime::createFromFormat('Y-m-d', $semanaParam);
+            if (!$dSem || $dSem->format('Y-m-d') !== $semanaParam) {
+                $semanaParam = '';
+            }
+        }
+        if ($esMedico) {
+            $agendaSemanal = $this->model->agendaSemanalMedico($medico, $semanaParam);
+        }
 
         $colores      = (new ConfiguracionService())->getColoresPersonalizados();
         require_once __DIR__ . '/../helpers/Paginador.php';
