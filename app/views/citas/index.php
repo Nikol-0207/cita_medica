@@ -4,9 +4,10 @@ $esMedico      = $esMedico ?? false;     // el médico solo ve su propia agenda
 $esPaciente    = $esPaciente ?? false;   // el paciente solo ve las suyas
 $esStaff       = !$esMedico && !$esPaciente; // admin o recepcionista
 $agendaSemanal = $agendaSemanal ?? null;
-$puedeCrear      = $puedeCrear ?? false;
-$puedeConfirmar  = $puedeConfirmar ?? false;
-$puedeCancelar   = $puedeCancelar ?? false;
+$puedeCrear        = $puedeCrear ?? false;
+$puedeConfirmar    = $puedeConfirmar ?? false;
+$puedeReprogramar  = $puedeReprogramar ?? false;
+$puedeCancelar     = $puedeCancelar ?? false;
 $titulo      = $esMedico ? 'Mi agenda' : ($esPaciente ? 'Mis citas' : 'Citas médicas');
 $claseEstado = function ($e) {
     // "No asistió" -> badge-no-asistio (sin tildes, para que la clase CSS exista)
@@ -176,7 +177,7 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                     <th>Especialidad</th>
                                     <th>Motivo</th>
                                     <th>Estado</th>
-                                    <?php if ($puedeConfirmar || $puedeCancelar || $esMedico || $esStaff): ?><th>Acciones</th><?php endif; ?>
+                                    <?php if ($puedeConfirmar || $puedeReprogramar || $puedeCancelar || $esMedico || $esStaff): ?><th>Acciones</th><?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody>
@@ -214,27 +215,29 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                                 <?= htmlspecialchars($c['estado']) ?>
                                             </span>
                                         </td>
-                                        <?php if ($puedeConfirmar || $puedeCancelar || $esMedico || $esStaff): ?>
+                                        <?php if ($puedeConfirmar || $puedeReprogramar || $puedeCancelar || $esMedico || $esStaff): ?>
                                         <td>
                                             <?php
                                                 $estado = $c['estado'];
                                                 $muestraConfirmar = $puedeConfirmar && $estado === 'Pendiente' && !$yaEmpezo;
+                                                $muestraReprogramar = $puedeReprogramar && !$yaEmpezo
+                                                    && in_array($estado, ['Pendiente', 'Confirmada'], true);
                                                 $muestraCancelar  = $puedeCancelar && !$yaEmpezo
                                                     && ($esPaciente
                                                         ? $estado === 'Pendiente'
                                                         : in_array($estado, ['Pendiente', 'Confirmada'], true));
 
-                                                // Una vez confirmada, el médico ya puede marcarla
-                                                // como Atendida desde su agenda.
-                                                $muestraAtender = $esMedico
-                                                    && in_array($estado, ['Confirmada', 'No asistió'], true);
+                                                // Una vez confirmada por recepción, el médico ya
+                                                // puede marcarla como Atendida desde su agenda.
+                                                $muestraAtender = $esMedico && $estado === 'Confirmada';
 
                                                 // «No asistió»: el médico en sus citas vencidas sin
-                                                // atención; el personal administrativo cuando el
+                                                // atención; el administrador puede marcarla cuando el
                                                 // paciente no canceló ni confirmó (seguía Pendiente).
+                                                // La recepcionista solo confirma, reprograma y cancela.
                                                 $muestraInasistencia = $yaEmpezo && (
                                                     ($esMedico && in_array($estado, ['Pendiente', 'Confirmada'], true))
-                                                    || ($esStaff && $estado === 'Pendiente')
+                                                    || (Permisos::esAdministrador() && $estado === 'Pendiente')
                                                 );
                                             ?>
                                             <?php if ($muestraConfirmar): ?>
@@ -243,6 +246,11 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                                     <input type="hidden" name="id_cita" value="<?= (int)$c['id_cita'] ?>">
                                                     <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Confirmar</button>
                                                 </form>
+                                            <?php endif; ?>
+
+                                            <?php if ($muestraReprogramar): ?>
+                                                <a href="index.php?route=citas_reprogramar&id_cita=<?= (int)$c['id_cita'] ?>"
+                                                   class="btn btn-sec" style="padding:5px 10px;font-size:12px">Reprogramar</a>
                                             <?php endif; ?>
 
                                             <?php if ($muestraAtender): ?>
@@ -273,7 +281,7 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                                 </button>
                                             <?php endif; ?>
 
-                                            <?php if (!$muestraConfirmar && !$muestraCancelar && !$muestraAtender && !$muestraInasistencia): ?>
+                                            <?php if (!$muestraConfirmar && !$muestraReprogramar && !$muestraCancelar && !$muestraAtender && !$muestraInasistencia): ?>
                                                 <span class="muted">—</span>
                                             <?php endif; ?>
                                         </td>

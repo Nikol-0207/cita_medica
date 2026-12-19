@@ -61,6 +61,14 @@ switch ($route) {
         require_once ROOT_PATH . '/app/controllers/citaController.php';
         (new CitaController())->cancelar();
         break;
+    case 'citas_reprogramar':
+        require_once ROOT_PATH . '/app/controllers/citaController.php';
+        (new CitaController())->reprogramar();
+        break;
+    case 'citas_reprogramar_guardar':
+        require_once ROOT_PATH . '/app/controllers/citaController.php';
+        (new CitaController())->reprogramarGuardar();
+        break;
     case 'horarios':
         require_once ROOT_PATH . '/app/controllers/horarioController.php';
         (new HorarioController())->listar();

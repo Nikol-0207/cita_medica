@@ -1,16 +1,16 @@
 -- ============================================================
 -- Flujo de citas por rol:
---   * Recepcionista (y administrador): programa, confirma y cancela.
---   * Paciente: programa/cancela sus propias citas, pero NO confirma.
---   * Médico: atiende las citas de su agenda.
+--   * Recepcionista (y administrador): programa, confirma, reprograma y cancela.
+--   * Paciente: programa/cancela sus propias citas, pero NO confirma ni reprograma.
+--   * Médico: atiende las citas Confirmadas de su agenda.
 -- Idempotente: se puede ejecutar varias veces sobre la misma BD.
 -- ============================================================
 
 INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('citas.ver',       'Ver citas médicas',   'Consultar el listado de citas según el rol'),
   ('citas.reservar',  'Programar citas',     'Programar y cancelar sus propias citas'),
-  ('citas.gestionar', 'Gestionar citas',     'Confirmar y cancelar citas de cualquier paciente')
-ON CONFLICT (codigo) DO NOTHING;
+  ('citas.gestionar', 'Gestionar citas',     'Confirmar, reprogramar y cancelar citas de cualquier paciente')
+ON CONFLICT (codigo) DO UPDATE SET descripcion = EXCLUDED.descripcion;
 
 INSERT INTO rol_permiso (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso

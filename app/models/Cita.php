@@ -74,6 +74,10 @@ class Cita {
                  WHERE 1 = 1";
         $params = [];
 
+        if (!empty($filtros['id_cita'])) {
+            $sql .= " AND id_cita = :id_cita";
+            $params[':id_cita'] = (int)$filtros['id_cita'];
+        }
         if (!empty($filtros['estado']) && in_array($filtros['estado'], self::estados(), true)) {
             $sql .= " AND estado = :estado";
             $params[':estado'] = $filtros['estado'];
@@ -239,6 +243,51 @@ class Cita {
         });
     }
 
+    /**
+     * Cambia fecha, hora y horario de una cita Pendiente o Confirmada.
+     * Vuelve a dejarla en Pendiente para que recepción la confirme de nuevo.
+     */
+    public function reprogramar($idCita, $idHorario, $idMedico, $fecha, $horaInicio, $horaFin, $idCuenta = 0) {
+        try {
+            return $this->conUsuario($idCuenta, function () use ($idCita, $idHorario, $idMedico, $fecha, $horaInicio, $horaFin) {
+                $motivo = $this->db->prepare("SELECT set_config('app.motivo', :motivo, true)");
+                $motivo->execute([':motivo' => 'Reprogramación de cita']);
+
+                $stmt = $this->db->prepare(
+                    "UPDATE cita
+                        SET id_horario = :horario,
+                            id_medico = :medico,
+                            fecha = :fecha,
+                            hora_inicio = :ini,
+                            hora_fin = :fin,
+                            estado = 'Pendiente',
+                            motivo_cancelacion = NULL,
+                            fecha_actualizacion = NOW()
+                      WHERE id_cita = :id
+                        AND estado IN ('Pendiente', 'Confirmada')
+                 RETURNING id_cita"
+                );
+                $stmt->execute([
+                    ':horario' => (int)$idHorario,
+                    ':medico'  => (int)$idMedico,
+                    ':fecha'   => $fecha,
+                    ':ini'     => $horaInicio,
+                    ':fin'     => $horaFin,
+                    ':id'      => (int)$idCita,
+                ]);
+                return (bool)$stmt->fetchColumn();
+            });
+        } catch (PDOException $e) {
+            $sqlstate = $e->errorInfo[0] ?? $e->getCode();
+            if ($sqlstate === '23505') {
+                throw new RuntimeException(
+                    'Esa ficha acaba de ser ocupada por otra reserva. Refresque y elija otra.'
+                );
+            }
+            throw $e;
+        }
+    }
+
     public function marcarInasistenciasVencidas($idPaciente = 0) {
         return $this->conUsuario(0, function () use ($idPaciente) {
             $sql = "UPDATE cita
@@ -263,7 +312,7 @@ class Cita {
             $sql = "UPDATE cita
                        SET estado = 'Atendida', fecha_actualizacion = NOW()
                      WHERE id_cita = :id
-                       AND estado IN ('Confirmada', 'No asistió')";
+                       AND estado = 'Confirmada'";
             $params = [':id' => (int)$idCita];
             if ($idMedico > 0) {
                 $sql .= " AND id_medico = :med";

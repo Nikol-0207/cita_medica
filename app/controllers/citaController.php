@@ -100,7 +100,8 @@ class CitaController {
         $esPersonal   = Permisos::esAdministrador() || Permisos::esRecepcionista();
         // Confirmar y cancelar en nombre del paciente es exclusivo del
         // personal (admin/recepcionista); el paciente solo cancela lo suyo.
-        $puedeConfirmar = $esPersonal && Permisos::tiene('citas.gestionar');
+        $puedeConfirmar   = $esPersonal && Permisos::tiene('citas.gestionar');
+        $puedeReprogramar = $esPersonal && Permisos::tiene('citas.gestionar');
         $puedeCancelar  = !$esMedico && ($esPersonal || Permisos::esPaciente())
             && Permisos::tiene(['citas.gestionar', 'citas.reservar']);
         $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
@@ -226,7 +227,10 @@ class CitaController {
             if ($fecha === '') {
                 $fecha = $this->proximaFecha($horario['dia_semana'], $horario['hora_fin'], (int)$horario['duracion_cita']);
             }
-            $fechaOk = $this->validarFecha($fecha, $horario['dia_semana'], $horario['fecha_fin'], $errorDisp);
+            $fechaOk = $this->validarFecha(
+                $fecha, $horario['dia_semana'], $horario['fecha_fin'], $errorDisp,
+                $horario['fecha_inicio'] ?? null
+            );
             if ($fechaOk !== null) {
                 $fecha = $fechaOk;
                 $fichas = $this->model->disponibilidad($horario, $fecha);
@@ -285,7 +289,10 @@ class CitaController {
                     $fecha = $this->proximaFecha($horario['dia_semana'], $horario['hora_fin'], (int)$horario['duracion_cita']);
                 }
                 $err = null;
-                $fechaOk = $this->validarFecha($fecha, $horario['dia_semana'], $horario['fecha_fin'], $err);
+                $fechaOk = $this->validarFecha(
+                    $fecha, $horario['dia_semana'], $horario['fecha_fin'], $err,
+                    $horario['fecha_inicio'] ?? null
+                );
                 if ($err) {
                     $errores[] = $err;
                 } else {
@@ -404,7 +411,7 @@ class CitaController {
     }
 
     // ----------------------------------------------------------------
-    // MARCAR ATENDIDA (solo el médico, citas Confirmadas o en Inasistencia)
+    // MARCAR ATENDIDA (solo el médico, citas Confirmadas)
     // ----------------------------------------------------------------
     public function atender() {
         Permisos::exigir('citas.ver');
@@ -554,6 +561,200 @@ class CitaController {
     }
 
     // ----------------------------------------------------------------
+    // REPROGRAMAR (admin y recepcionista)
+    // ----------------------------------------------------------------
+    public function reprogramar() {
+        Permisos::exigir('citas.gestionar');
+        if (!Permisos::esAdministrador() && !Permisos::esRecepcionista()) {
+            $_SESSION['mensaje_error'] = "Solo el administrador o la recepcionista pueden reprogramar citas.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
+
+        $idCita = ctype_digit($_GET['id_cita'] ?? '') ? (int)$_GET['id_cita'] : 0;
+        $cita   = $idCita > 0 ? $this->model->obtenerDetalle($idCita) : null;
+        if (!$cita) {
+            $_SESSION['mensaje_error'] = "La cita que intenta reprogramar no existe.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
+
+        $reprogramable = in_array($cita['estado'], ['Pendiente', 'Confirmada'], true)
+            && strtotime($cita['fecha'] . ' ' . $cita['hora_inicio']) > time();
+
+        $horarios = [];
+        if ($reprogramable) {
+            $horarios = (new HorarioService())->listar([
+                'medico'       => (int)$cita['id_medico'],
+                'especialidad' => (int)$cita['id_especialidad'],
+                'estado'       => 'Activo',
+                'vigente'      => true,
+                'medicoActivo' => true,
+            ]);
+        }
+
+        $idHorario = ctype_digit($_GET['horario'] ?? '') ? (int)$_GET['horario'] : 0;
+        $fecha     = trim($_GET['fecha'] ?? '');
+        $horario   = null;
+        $fichas    = [];
+        $errorDisp = null;
+
+        if ($idHorario > 0 && $reprogramable) {
+            $horario = (new HorarioService())->porId($idHorario);
+            if (!$horario
+                || (int)$horario['id_medico'] !== (int)$cita['id_medico']
+                || (int)$horario['id_especialidad'] !== (int)$cita['id_especialidad']
+                || !Horario::vigente($horario['fecha_fin'] ?? null)) {
+                $errorDisp = "El horario elegido no está disponible para este médico.";
+                $horario = null;
+            }
+        }
+
+        if ($horario) {
+            if ($fecha === '') {
+                $fecha = $this->proximaFecha($horario['dia_semana'], $horario['hora_fin'], (int)$horario['duracion_cita']);
+            }
+            $fechaOk = $this->validarFecha(
+                $fecha, $horario['dia_semana'], $horario['fecha_fin'], $errorDisp,
+                $horario['fecha_inicio'] ?? null
+            );
+            if ($fechaOk !== null) {
+                $fecha  = $fechaOk;
+                $fichas = $this->model->disponibilidad($horario, $fecha);
+            } else {
+                $fecha = '';
+            }
+        } else {
+            $fecha = '';
+        }
+
+        $colores      = (new ConfiguracionService())->getColoresPersonalizados();
+        $mensajeExito = $_SESSION['mensaje_exito'] ?? null;
+        $mensajeError = $_SESSION['mensaje_error'] ?? null;
+        unset($_SESSION['mensaje_exito'], $_SESSION['mensaje_error']);
+
+        require_once __DIR__ . '/../views/citas/reprogramar.php';
+    }
+
+    public function reprogramarGuardar() {
+        Permisos::exigir('citas.gestionar');
+        if (!Permisos::esAdministrador() && !Permisos::esRecepcionista()) {
+            $_SESSION['mensaje_error'] = "Solo el administrador o la recepcionista pueden reprogramar citas.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header("Location: index.php?route=citas");
+            exit;
+        }
+
+        $idCita    = ctype_digit($_POST['id_cita'] ?? '') ? (int)$_POST['id_cita'] : 0;
+        $idHorario = ctype_digit($_POST['horario'] ?? '') ? (int)$_POST['horario'] : 0;
+        $fecha     = trim($_POST['fecha'] ?? '');
+        $ini       = trim($_POST['hora_inicio'] ?? '');
+        $fin       = trim($_POST['hora_fin'] ?? '');
+
+        $cita = $idCita > 0 ? $this->model->obtenerDetalle($idCita) : null;
+        if (!$cita) {
+            $_SESSION['mensaje_error'] = "La cita que intenta reprogramar no existe.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
+
+        if (!in_array($cita['estado'], ['Pendiente', 'Confirmada'], true)
+            || strtotime($cita['fecha'] . ' ' . $cita['hora_inicio']) <= time()) {
+            $_SESSION['mensaje_error'] = "Solo se pueden reprogramar citas Pendientes o Confirmadas que aún no han comenzado.";
+            header("Location: index.php?route=citas");
+            exit;
+        }
+
+        $horario = $idHorario > 0 ? (new HorarioService())->porId($idHorario) : null;
+        $errores = [];
+
+        if (!$horario) {
+            $errores[] = "Elija un horario válido.";
+        } else {
+            if ((int)$horario['id_medico'] !== (int)$cita['id_medico']
+                || (int)$horario['id_especialidad'] !== (int)$cita['id_especialidad']) {
+                $errores[] = "El nuevo horario debe ser del mismo médico y especialidad.";
+            }
+            if (!Horario::vigente($horario['fecha_fin'] ?? null)) {
+                $errores[] = "Ese horario ya venció.";
+            }
+        }
+
+        if ($horario && !$errores) {
+            $errFecha = null;
+            $fechaOk  = $this->validarFecha(
+                $fecha, $horario['dia_semana'], $horario['fecha_fin'], $errFecha,
+                $horario['fecha_inicio'] ?? null
+            );
+            if ($errFecha) {
+                $errores[] = $errFecha;
+            } else {
+                $fecha = $fechaOk;
+            }
+        }
+
+        if (!$errores && $horario) {
+            $inicioTs = strtotime($fecha . ' ' . $ini);
+            if ($inicioTs === false || $inicioTs <= time()) {
+                $errores[] = "La nueva fecha y hora deben ser futuras.";
+            } else {
+                $fichaOk = false;
+                foreach ($this->model->disponibilidad($horario, $fecha) as $f) {
+                    if ($f['inicio'] === $ini && $f['fin'] === $fin) {
+                        $fichaOk = true;
+                        if ($f['ocupada']) {
+                            $errores[] = "Esa ficha ya está ocupada ({$f['estado']}).";
+                        }
+                        break;
+                    }
+                }
+                if (!$fichaOk && !$errores) {
+                    $errores[] = "La hora elegida no corresponde a ninguna ficha de ese horario.";
+                }
+            }
+        }
+
+        if (!$errores && $horario
+            && $this->model->diaBloqueado((int)$horario['id_medico'], $fecha, $ini, $fin)) {
+            $errores[] = "El médico no atiende en esa fecha (día bloqueado).";
+        }
+
+        if ($errores) {
+            $_SESSION['mensaje_error'] = implode(' ', $errores);
+            $volver = "index.php?route=citas_reprogramar&id_cita={$idCita}"
+                . "&horario={$idHorario}&fecha=" . urlencode($fecha);
+            header("Location: " . $volver);
+            exit;
+        }
+
+        try {
+            $ok = $this->model->reprogramar(
+                $idCita,
+                (int)$horario['id_horario'],
+                (int)$horario['id_medico'],
+                $fecha,
+                substr($ini, 0, 5) . ':00',
+                substr($fin, 0, 5) . ':00',
+                (int)$_SESSION['user_id']
+            );
+            if ($ok) {
+                $_SESSION['mensaje_exito'] = "Cita reprogramada. Queda Pendiente hasta que recepción la confirme.";
+            } else {
+                $_SESSION['mensaje_error'] = "No se pudo reprogramar: la cita cambió de estado o ya no existe.";
+            }
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            $_SESSION['mensaje_error'] = "No se pudo reprogramar la cita: " . ErroresBD::mensaje($e);
+        }
+
+        header("Location: index.php?route=citas");
+        exit;
+    }
+
+    // ----------------------------------------------------------------
     // AUXILIARES
     // ----------------------------------------------------------------
     /** Próximo día (o el de hoy si aún queda alguna ficha por empezar) de la semana dada. */
@@ -584,7 +785,7 @@ class CitaController {
      * y no supere la fecha límite de vigencia del horario.
      * Devuelve la fecha (Y-m-d) o null; en $error deja el mensaje.
      */
-    private function validarFecha($fecha, $diaSemana, $fechaFin, &$error) {
+    private function validarFecha($fecha, $diaSemana, $fechaFin, &$error, $fechaInicio = null) {
         $error = null;
         $d = DateTime::createFromFormat('Y-m-d', $fecha);
         if (!$fecha || !$d || $d->format('Y-m-d') !== $fecha) {
@@ -600,6 +801,10 @@ class CitaController {
         }
         if ($d->format('Y-m-d') < date('Y-m-d')) {
             $error = "La fecha de la cita no puede ser pasada.";
+            return null;
+        }
+        if ($fechaInicio !== null && $fecha < $fechaInicio) {
+            $error = "Ese horario empieza el " . date('d/m/Y', strtotime($fechaInicio)) . ".";
             return null;
         }
         if ($fechaFin !== null && $fecha > $fechaFin) {

@@ -84,6 +84,7 @@ class CitaService {
      */
     public function listar(array $f = []) {
         $filtrosCita = [
+            'id_cita'  => $f['id_cita'] ?? 0,
             'estado'   => $f['estado'] ?? '',
             'medico'   => $f['medico'] ?? 0,
             'paciente' => $f['paciente'] ?? 0,
@@ -172,6 +173,9 @@ class CitaService {
                 'id_cita'           => $c['id_cita'],
                 'codigo'            => $c['codigo'],
                 'id_paciente'       => (int)$c['id_paciente'],
+                'id_medico'         => (int)$c['id_medico'],
+                'id_horario'        => (int)$c['id_horario'],
+                'id_especialidad'   => (int)$me['id_especialidad'],
                 'fecha'             => $c['fecha'],
                 'hora_inicio'       => $c['hora_inicio'],
                 'hora_fin'          => $c['hora_fin'],
@@ -197,6 +201,22 @@ class CitaService {
             return $cmp !== 0 ? $cmp : strcasecmp((string)$a['medico_apellidos'], (string)$b['medico_apellidos']);
         });
         return $filas;
+    }
+
+    /** Una cita con sus datos relacionados (paciente, médico, especialidad). */
+    public function obtenerDetalle($idCita) {
+        $filas = $this->listar(['id_cita' => (int)$idCita]);
+        return $filas[0] ?? null;
+    }
+
+    /**
+     * Reprograma una cita: cambia horario, fecha y hora, y la deja en
+     * Pendiente para que recepción deba confirmarla nuevamente.
+     */
+    public function reprogramar($idCita, $idHorario, $idMedico, $fecha, $horaInicio, $horaFin, $idCuenta = 0) {
+        return $this->citaModel->reprogramar(
+            $idCita, $idHorario, $idMedico, $fecha, $horaInicio, $horaFin, $idCuenta
+        );
     }
 
     /**
@@ -260,7 +280,7 @@ class CitaService {
         return $this->citaModel->marcarInasistenciasVencidas($idPaciente);
     }
 
-    /** El médico marca como Atendida una cita Confirmada (o corrige «No asistió»). */
+    /** El médico marca como Atendida una cita Confirmada. */
     public function marcarAtendida($idCita, $idMedico = 0) {
         return $this->citaModel->marcarAtendida($idCita, $idMedico);
     }
