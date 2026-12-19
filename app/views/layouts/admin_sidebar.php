@@ -65,7 +65,7 @@ $esMedico = Permisos::esMedico();
             <a href="index.php?route=horarios" class="menu-item<?= $grupo('horarios') ? ' active' : '' ?>"><span class="icon">📅</span><span><?= $esMedico ? 'Mi horario' : 'Horarios de Atención' ?></span></a>
         <?php endif; ?>
 
-        <?php if (Permisos::tiene('citas.ver')): ?>
+        <?php if (Permisos::tiene(['citas.ver', 'citas.reservar'])): ?>
             <a href="index.php?route=citas" class="menu-item<?= $grupo('citas') ? ' active' : '' ?>"><span class="icon">📋</span><span><?= $esMedico ? 'Mi agenda' : (Permisos::esPaciente() ? 'Mis citas' : 'Citas Médicas') ?></span></a>
             <?php if ($grupo('citas') && Permisos::tiene('citas.reservar')): ?>
             <div class="submenu">
