@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../config/Database.php';
 require_once __DIR__ . '/../models/Consulta.php';
+require_once __DIR__ . '/../models/Receta.php';
 require_once __DIR__ . '/../models/Cita.php';
 require_once __DIR__ . '/../models/Paciente.php';
 require_once __DIR__ . '/../models/Persona.php';
@@ -8,11 +9,13 @@ require_once __DIR__ . '/CitaService.php';
 
 /**
  * Flujo de atención médica: registrar la consulta de una cita Confirmada y
- * marcarla como Atendida en la misma transacción.
+ * marcarla como Atendida en la misma transacción. La receta, si se ingresó,
+ * se guarda en su propia tabla a través del modelo Receta.
  */
 class ConsultaService {
     private $db;
     private $consultaModel;
+    private $recetaModel;
     private $citaModel;
     private $citaService;
     private $pacienteModel;
@@ -21,6 +24,7 @@ class ConsultaService {
     public function __construct() {
         $this->db            = Database::getConnection();
         $this->consultaModel = new Consulta();
+        $this->recetaModel   = new Receta();
         $this->citaModel     = new Cita();
         $this->citaService   = new CitaService();
         $this->pacienteModel = new Paciente();
@@ -57,9 +61,9 @@ class ConsultaService {
     }
 
     /**
-     * Inserta la consulta y marca la cita como Atendida. La consulta se
-     * inserta primero porque el trigger solo permite registrar consultas de
-     * citas Pendientes o Confirmadas.
+     * Inserta la consulta, registra la receta (si tiene contenido) y marca
+     * la cita como Atendida. La consulta se inserta primero porque el trigger
+     * solo permite registrar consultas de citas Pendientes o Confirmadas.
      */
     public function registrar($idCita, $idMedico, array $d) {
         $cita = $this->obtenerCitaParaConsulta($idCita, $idMedico);
@@ -78,6 +82,17 @@ class ConsultaService {
             $datos = $d;
             $datos['id_cita'] = (int)$idCita;
             $idConsulta = $this->consultaModel->crear($datos);
+
+            $medicamentos = trim((string)($d['receta_medicamentos'] ?? ''));
+            $indicacionesReceta = trim((string)($d['receta_indicaciones'] ?? ''));
+            if ($medicamentos !== '' || $indicacionesReceta !== '') {
+                $this->recetaModel->crear([
+                    'id_consulta'   => $idConsulta,
+                    'id_cita'       => (int)$idCita,
+                    'medicamentos'  => $medicamentos !== '' ? $medicamentos : null,
+                    'indicaciones'  => $indicacionesReceta !== '' ? $indicacionesReceta : null,
+                ]);
+            }
 
             if (!$this->citaModel->marcarAtendida((int)$idCita, (int)$idMedico)) {
                 throw new RuntimeException('La cita ya no está Confirmada.');

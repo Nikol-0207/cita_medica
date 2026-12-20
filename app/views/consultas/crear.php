@@ -28,7 +28,9 @@ $horaFin      = substr((string)($cita['hora_fin'] ?? ''), 0, 5);
 if ($horaCita !== '' && $horaFin !== '') {
     $horaCita .= ' - ' . $horaFin;
 }
-$recetaActual = $val('receta');
+$recetaMedicamentos = $val('receta_medicamentos');
+$recetaIndicaciones  = $val('receta_indicaciones');
+$recetaActual        = $recetaMedicamentos !== '' || $recetaIndicaciones !== '';
 $primary      = $colores['primary'] ?? '#0D9488';
 $sidebarBg    = $colores['sidebar_bg'] ?? '#0F172A';
 $neutral      = $colores['neutral'] ?? '#64748B';
@@ -303,11 +305,12 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
 
                             <div class="campo col-6 receta-adjunta">
                                 <label>Receta</label>
-                                <div class="receta-adjunta-caja<?= $recetaActual !== '' ? ' con-receta' : '' ?>" id="receta-estado-caja">
-                                    <span id="receta-estado"><?= $recetaActual !== '' ? 'Receta adjunta a la consulta.' : 'Sin receta adjunta.' ?></span>
+                                <div class="receta-adjunta-caja<?= $recetaActual ? ' con-receta' : '' ?>" id="receta-estado-caja">
+                                    <span id="receta-estado"><?= $recetaActual ? 'Receta adjunta a la consulta.' : 'Sin receta adjunta.' ?></span>
                                     <button type="button" id="btn-ver-receta">Ver / editar</button>
                                 </div>
-                                <textarea name="receta" id="receta-input" style="display:none"><?= $h($recetaActual) ?></textarea>
+                                <textarea name="receta_medicamentos" id="receta-medicamentos-input" style="display:none"><?= $h($recetaMedicamentos) ?></textarea>
+                                <textarea name="receta_indicaciones" id="receta-indicaciones-input" style="display:none"><?= $h($recetaIndicaciones) ?></textarea>
                             </div>
                         </div>
 
@@ -395,7 +398,8 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
     var modal        = document.getElementById('modal-receta');
     var medsWrap     = document.getElementById('receta-meds');
     var indicaciones = document.getElementById('receta-indicaciones');
-    var recetaInput  = document.getElementById('receta-input');
+    var medsInput    = document.getElementById('receta-medicamentos-input');
+    var indInput     = document.getElementById('receta-indicaciones-input');
     var estadoTexto  = document.getElementById('receta-estado');
     var estadoCaja   = document.getElementById('receta-estado-caja');
     var errorBox     = document.getElementById('receta-error');
@@ -438,7 +442,7 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
         return filas;
     }
 
-    function componerReceta() {
+    function lineasMedicamentos() {
         var lineas = [];
         leerFilas().forEach(function (m) {
             if (!m.nombre && !m.dosis && !m.frecuencia && !m.duracion) {
@@ -453,19 +457,11 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
                 lineas.push((lineas.length + 1) + '. ' + partes.join(' — '));
             }
         });
-        var ind = indicaciones.value.trim();
-        var texto = '';
-        if (lineas.length) {
-            texto += 'Rp.\n' + lineas.join('\n');
-        }
-        if (ind) {
-            texto += (texto ? '\n\n' : '') + 'Indicaciones: ' + ind;
-        }
-        return texto.trim();
+        return lineas;
     }
 
     function actualizarEstadoReceta() {
-        var tiene = recetaInput.value.trim() !== '';
+        var tiene = medsInput.value.trim() !== '' || indInput.value.trim() !== '';
         estadoTexto.textContent = tiene ? 'Receta adjunta a la consulta.' : 'Sin receta adjunta.';
         estadoCaja.classList.toggle('con-receta', tiene);
     }
@@ -498,12 +494,14 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
     });
 
     document.getElementById('btn-guardar-receta').addEventListener('click', function () {
-        var texto = componerReceta();
-        if (texto === '') {
+        var lineas = lineasMedicamentos();
+        var ind = indicaciones.value.trim();
+        if (!lineas.length && !ind) {
             errorBox.textContent = 'Ingrese al menos un medicamento o una indicación para guardar la receta.';
             return;
         }
-        recetaInput.value = texto;
+        medsInput.value = lineas.join('\n');
+        indInput.value  = ind;
         actualizarEstadoReceta();
         if (typeof modal.close === 'function') { modal.close(); } else { modal.removeAttribute('open'); }
     });
@@ -594,6 +592,7 @@ $bgMain       = $colores['bg_main'] ?? '#F8FAFC';
         setTimeout(function () { w.print(); }, 350);
     });
 
+    indicaciones.value = indInput.value || '';
     actualizarEstadoReceta();
 })();
 </script>

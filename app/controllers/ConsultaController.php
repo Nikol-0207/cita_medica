@@ -87,7 +87,8 @@ class ConsultaController {
             'indicaciones'     => trim((string)($_POST['indicaciones'] ?? '')),
             'observaciones'    => trim((string)($_POST['observaciones'] ?? '')),
             'proxima_cita'     => trim((string)($_POST['proxima_cita'] ?? '')),
-            'receta'           => trim((string)($_POST['receta'] ?? '')),
+            'receta_medicamentos' => trim((string)($_POST['receta_medicamentos'] ?? '')),
+            'receta_indicaciones' => trim((string)($_POST['receta_indicaciones'] ?? '')),
         ];
 
         $errores = [];
@@ -130,11 +131,13 @@ class ConsultaController {
             $errores[] = "La presión arterial es demasiado larga (máximo 20 caracteres).";
         }
 
-        $d['indicaciones']  = $d['indicaciones'] !== '' ? $d['indicaciones'] : null;
-        $d['observaciones'] = $d['observaciones'] !== '' ? $d['observaciones'] : null;
-        $d['receta']        = $d['receta'] !== '' ? $d['receta'] : null;
-        if ($d['receta'] !== null && mb_strlen($d['receta']) > 5000) {
-            $errores[] = "La receta es demasiado larga (máximo 5000 caracteres).";
+        $d['indicaciones']          = $d['indicaciones'] !== '' ? $d['indicaciones'] : null;
+        $d['observaciones']         = $d['observaciones'] !== '' ? $d['observaciones'] : null;
+        $d['receta_medicamentos']   = $d['receta_medicamentos'] !== '' ? $d['receta_medicamentos'] : null;
+        $d['receta_indicaciones']   = $d['receta_indicaciones'] !== '' ? $d['receta_indicaciones'] : null;
+        if (($d['receta_medicamentos'] !== null && mb_strlen($d['receta_medicamentos']) > 4000)
+            || ($d['receta_indicaciones'] !== null && mb_strlen($d['receta_indicaciones']) > 2000)) {
+            $errores[] = "La receta es demasiado larga (máximo 6000 caracteres).";
         }
 
         $d['proxima_cita'] = $d['proxima_cita'] !== '' ? $d['proxima_cita'] : null;
@@ -160,8 +163,9 @@ class ConsultaController {
                 'tratamiento'      => trim((string)($_POST['tratamiento'] ?? '')),
                 'indicaciones'     => trim((string)($_POST['indicaciones'] ?? '')),
                 'observaciones'    => trim((string)($_POST['observaciones'] ?? '')),
-                'proxima_cita'     => trim((string)($_POST['proxima_cita'] ?? '')),
-                'receta'           => trim((string)($_POST['receta'] ?? '')),
+                'proxima_cita'        => trim((string)($_POST['proxima_cita'] ?? '')),
+                'receta_medicamentos' => trim((string)($_POST['receta_medicamentos'] ?? '')),
+                'receta_indicaciones' => trim((string)($_POST['receta_indicaciones'] ?? '')),
             ];
             $_SESSION['errores'] = $errores;
             header("Location: index.php?route=consulta_crear&id_cita=" . $idCita);
@@ -186,8 +190,9 @@ class ConsultaController {
                 'tratamiento'      => trim((string)($_POST['tratamiento'] ?? '')),
                 'indicaciones'     => trim((string)($_POST['indicaciones'] ?? '')),
                 'observaciones'    => trim((string)($_POST['observaciones'] ?? '')),
-                'proxima_cita'     => trim((string)($_POST['proxima_cita'] ?? '')),
-                'receta'           => trim((string)($_POST['receta'] ?? '')),
+                'proxima_cita'        => trim((string)($_POST['proxima_cita'] ?? '')),
+                'receta_medicamentos' => trim((string)($_POST['receta_medicamentos'] ?? '')),
+                'receta_indicaciones' => trim((string)($_POST['receta_indicaciones'] ?? '')),
             ];
             $_SESSION['errores'] = ["No se pudo registrar la consulta: " . ErroresBD::mensaje($e)];
             header("Location: index.php?route=consulta_crear&id_cita=" . $idCita);

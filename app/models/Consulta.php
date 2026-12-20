@@ -18,10 +18,10 @@ class Consulta {
             "INSERT INTO consulta
                     (id_cita, sintomas, peso_kg, talla_cm, presion_arterial,
                      temperatura, diagnostico, tratamiento, indicaciones,
-                     observaciones, proxima_cita, receta)
+                     observaciones, proxima_cita)
              VALUES (:cita, :sintomas, :peso, :talla, :presion,
                      :temperatura, :diagnostico, :tratamiento, :indicaciones,
-                     :observaciones, :proxima, :receta)
+                     :observaciones, :proxima)
              RETURNING id_consulta"
         );
         $stmt->execute([
@@ -36,7 +36,6 @@ class Consulta {
             ':indicaciones'  => $d['indicaciones'],
             ':observaciones' => $d['observaciones'],
             ':proxima'       => $d['proxima_cita'],
-            ':receta'        => $d['receta'],
         ]);
         return (int)$stmt->fetchColumn();
     }
@@ -45,8 +44,7 @@ class Consulta {
         $stmt = $this->db->prepare(
             "SELECT id_consulta, id_cita, sintomas, peso_kg, talla_cm,
                     presion_arterial, temperatura, diagnostico, tratamiento,
-                    indicaciones, observaciones, proxima_cita, receta,
-                    fecha_registro
+                    indicaciones, observaciones, proxima_cita, fecha_registro
                FROM consulta
               WHERE id_cita = :id
               LIMIT 1"

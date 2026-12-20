@@ -1,5 +1,6 @@
 -- ============================================================
 -- Tabla `consulta` y columnas del formulario de atención médica.
+-- La receta vive en su propia tabla/modelo (`sql/2026-12-20_receta.sql`).
 -- Idempotente: crea la tabla si no existe y agrega solo las
 -- columnas que falten, sin tocar datos ya registrados.
 -- ============================================================
@@ -17,7 +18,6 @@ CREATE TABLE IF NOT EXISTS consulta (
     indicaciones      TEXT,
     observaciones     TEXT,
     proxima_cita      DATE,
-    receta            TEXT,
     fecha_registro    TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
 );
 
@@ -31,5 +31,4 @@ ALTER TABLE consulta ADD COLUMN IF NOT EXISTS tratamiento      TEXT;
 ALTER TABLE consulta ADD COLUMN IF NOT EXISTS indicaciones     TEXT;
 ALTER TABLE consulta ADD COLUMN IF NOT EXISTS observaciones    TEXT;
 ALTER TABLE consulta ADD COLUMN IF NOT EXISTS proxima_cita     DATE;
-ALTER TABLE consulta ADD COLUMN IF NOT EXISTS receta           TEXT;
 ALTER TABLE consulta ADD COLUMN IF NOT EXISTS fecha_registro   TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW();
