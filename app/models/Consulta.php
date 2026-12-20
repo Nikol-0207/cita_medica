@@ -54,6 +54,44 @@ class Consulta {
         return $fila ?: null;
     }
 
+    /**
+     * Consultas registradas para una lista de citas, indexadas por id_cita.
+     * Si una cita tuviera más de una consulta se conserva la más reciente.
+     */
+    public function listarPorCitas(array $idsCitas) {
+        $ids = [];
+        foreach ($idsCitas as $id) {
+            $id = (int)$id;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+        if (!$ids) {
+            return [];
+        }
+
+        $ids = array_values($ids);
+        $marcadores = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT id_consulta, id_cita, sintomas, peso_kg, talla_cm,
+                    presion_arterial, temperatura, diagnostico, tratamiento,
+                    indicaciones, observaciones, proxima_cita, fecha_registro
+               FROM consulta
+              WHERE id_cita IN ($marcadores)
+              ORDER BY id_consulta DESC"
+        );
+        $stmt->execute($ids);
+
+        $porCita = [];
+        foreach ($stmt->fetchAll() as $fila) {
+            $idCita = (int)$fila['id_cita'];
+            if (!isset($porCita[$idCita])) {
+                $porCita[$idCita] = $fila;
+            }
+        }
+        return $porCita;
+    }
+
     public function existePorCita($idCita) {
         $stmt = $this->db->prepare(
             "SELECT 1 FROM consulta WHERE id_cita = :id LIMIT 1"

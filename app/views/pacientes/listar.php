@@ -132,12 +132,16 @@ $hayFiltros = $hayFiltros ?? false;
                                             </span>
                                         </td>
                                         <td>
-                                            <a href="index.php?route=paciente_ver&id_paciente=<?= (int)($c['id_paciente'] ?? 0) ?>"
-                                               class="btn-editar">Historial médico</a>
-                                            <?php if (($c['estado'] ?? '') === 'Confirmada'): ?>
-                                                <a href="index.php?route=consulta_crear&id_cita=<?= (int)($c['id_cita'] ?? 0) ?>"
-                                                   class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</a>
-                                            <?php endif; ?>
+                                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                                                <a href="index.php?route=paciente_ver&id_paciente=<?= (int)($c['id_paciente'] ?? 0) ?>"
+                                                   class="btn-editar">Historial médico</a>
+                                                <a href="index.php?route=historial_clinico&id_paciente=<?= (int)($c['id_paciente'] ?? 0) ?>"
+                                                   class="btn-editar">Historial clínico</a>
+                                                <?php if (($c['estado'] ?? '') === 'Confirmada'): ?>
+                                                    <a href="index.php?route=consulta_crear&id_cita=<?= (int)($c['id_cita'] ?? 0) ?>"
+                                                       class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</a>
+                                                <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -176,8 +180,12 @@ $hayFiltros = $hayFiltros ?? false;
                                             </span>
                                         </td>
                                         <td>
-                                            <a href="index.php?route=paciente_ver&id_paciente=<?= (int)$p['id_paciente'] ?>"
-                                               class="btn-editar">Historial médico</a>
+                                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                                                <a href="index.php?route=paciente_ver&id_paciente=<?= (int)$p['id_paciente'] ?>"
+                                                   class="btn-editar">Historial médico</a>
+                                                <a href="index.php?route=historial_clinico&id_paciente=<?= (int)$p['id_paciente'] ?>"
+                                                   class="btn-editar">Historial clínico</a>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
