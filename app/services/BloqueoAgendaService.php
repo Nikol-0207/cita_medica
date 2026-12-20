@@ -469,8 +469,10 @@ class BloqueoAgendaService {
 
         $todoDia = (bool)$todoDia;
         if ($todoDia) {
-            $horaInicio = '00:00:00';
-            $horaFin    = '23:59:59';
+            // La restricción ck_diabloq_horas exige que un bloqueo de todo el
+            // día no lleve horas; el formulario muestra 00:00 a 23:59.
+            $horaInicio = null;
+            $horaFin    = null;
         } else {
             $horaInicio = $this->normalizarHora($horaInicio);
             $horaFin    = $this->normalizarHora($horaFin);

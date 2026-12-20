@@ -521,7 +521,7 @@ $jsonDatos = json_encode([
                     <input type="checkbox" name="todo_dia" id="general-todo-dia" value="1">
                     <span>Todo el día</span>
                 </label>
-                <p class="hint">Si marca esta opción la hora de inicio será 00:00 y la hora de fin 23:59.</p>
+                <p class="hint">Si marca esta opción se muestra de 00:00 a 23:59 y el bloqueo se guarda para todo el día sin horas específicas.</p>
             </div>
 
             <div class="bloqueo-general-horas">
