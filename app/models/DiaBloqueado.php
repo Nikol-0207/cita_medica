@@ -66,6 +66,31 @@ class DiaBloqueado {
         return $stmt->fetchAll();
     }
 
+    /** ¿Ya existe exactamente el mismo bloqueo (médico, fechas, horas y tipo)? */
+    public function existeBloqueoIgual($idMedico, $fechaInicio, $fechaFin, $todoDia, $horaInicio, $horaFin) {
+        $stmt = $this->db->prepare(
+            "SELECT 1
+               FROM dia_bloqueado
+              WHERE id_medico IS NOT DISTINCT FROM CAST(:med AS INTEGER)
+                AND fecha_bloqueo = CAST(:ini AS DATE)
+                AND COALESCE(fecha_fin, fecha_bloqueo) = CAST(:fin AS DATE)
+                AND todo_dia = CAST(:todo AS BOOLEAN)
+                AND (todo_dia
+                     OR (hora_inicio = CAST(:hora_ini AS TIME)
+                         AND hora_fin = CAST(:hora_fin AS TIME)))
+              LIMIT 1"
+        );
+        $stmt->execute([
+            ':med'      => $idMedico !== null ? (int)$idMedico : null,
+            ':ini'      => $fechaInicio,
+            ':fin'      => $fechaFin !== null ? $fechaFin : $fechaInicio,
+            ':todo'     => !empty($todoDia) ? 'true' : 'false',
+            ':hora_ini' => $horaInicio,
+            ':hora_fin' => $horaFin,
+        ]);
+        return (bool)$stmt->fetchColumn();
+    }
+
     /** Registra un bloqueo y devuelve su id. */
     public function crear(array $d) {
         $stmt = $this->db->prepare(

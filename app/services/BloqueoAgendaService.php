@@ -9,6 +9,7 @@ require_once __DIR__ . '/HorarioService.php';
  *  - Calendario mensual con el día de hoy y los feriados.
  *  - Horarios disponibles (activos y vigentes) de cada médico.
  *  - Registro de días bloqueados en `dia_bloqueado` para un horario.
+ *  - Bloqueos generales para todos los médicos o para médicos seleccionados.
  */
 class BloqueoAgendaService {
     private $db;
@@ -142,27 +143,40 @@ class BloqueoAgendaService {
         for ($d = 1; $d <= $diasEnMes; $d++) {
             $fecha = sprintf('%04d-%02d-%02d', $anio, $mes, $d);
             $motivoBloqueo = null;
+            $bloqueoGlobal = false;
+
             foreach ($bloqueos as $b) {
                 $desde = substr((string)$b['fecha_bloqueo'], 0, 10);
                 $hasta = !empty($b['fecha_fin'])
                     ? substr((string)$b['fecha_fin'], 0, 10)
                     : $desde;
                 if ($fecha >= $desde && $fecha <= $hasta) {
-                    $motivoBloqueo = trim((string)($b['motivo'] ?? ''));
-                    if ($motivoBloqueo === '') {
-                        $motivoBloqueo = (string)($b['tipo'] ?? 'Bloqueado');
+                    $esGlobal = $b['id_medico'] === null;
+                    $motivo   = trim((string)($b['motivo'] ?? ''));
+                    if ($motivo === '') {
+                        $motivo = (string)($b['tipo'] ?? 'Bloqueado');
                     }
-                    break;
+
+                    // Los bloqueos de todos los médicos tienen prioridad y se
+                    // muestran como los feriados, con su motivo.
+                    if ($motivoBloqueo === null || $esGlobal) {
+                        $motivoBloqueo = $motivo;
+                        $bloqueoGlobal = $esGlobal;
+                    }
+                    if ($esGlobal) {
+                        break;
+                    }
                 }
             }
 
             $celdas[] = [
                 'dia'            => $d,
                 'fecha'          => $fecha,
-                'hoy'            => ($fecha === $hoy),
+                'hoy'            => $fecha === $hoy,
                 'feriado'        => isset($feriadosMes[$fecha]),
                 'feriado_nombre' => $feriadosMes[$fecha] ?? null,
                 'bloqueado'      => $motivoBloqueo !== null,
+                'bloqueo_global' => $bloqueoGlobal,
                 'bloqueo_motivo' => $motivoBloqueo,
                 'finde'          => in_array((int)date('N', strtotime($fecha)), [6, 7], true),
             ];
@@ -208,9 +222,15 @@ class BloqueoAgendaService {
      * Guarda el bloqueo de un horario.
      * El formulario envía fechas individuales (`fechas[]`) o la casilla
      * `bloquear_todos` para bloquear todo el rango disponible del horario.
+     *
+     * En ambos casos el bloqueo guarda la hora de inicio y fin del horario y
+     * `todo_dia = false`, porque solo afecta a ese horario. Cuando se bloquean
+     * todos los días se registra un único rango: desde la primera hasta la
+     * última fecha disponible del horario.
+     *
      * Devuelve ['error' => ...] o ['insertados', 'omitidos', 'canceladas', 'todos'].
      */
-    public function guardarBloqueos($idMedico, $idHorario, array $fechas, $bloquearTodos, $idCuenta) {
+    public function guardarBloqueos($idMedico, $idHorario, array $fechas, $bloquearTodos, $idCuenta, $motivo = '') {
         $idMedico  = (int)$idMedico;
         $idHorario = (int)$idHorario;
 
@@ -243,103 +263,129 @@ class BloqueoAgendaService {
         $horaFin    = $horario['hora_fin'];
         $hiCorta    = substr((string)$horaInicio, 0, 5);
         $hfCorta    = substr((string)$horaFin, 0, 5);
-        $motivo     = mb_substr(
-            'Bloqueo de agenda (' . mb_strtolower($horario['dia_semana'])
-                . ' ' . $hiCorta . ' hasta ' . $hfCorta . ')',
-            0,
-            200
-        );
-        $idCuenta   = (int)$idCuenta;
+
+        $motivo = trim((string)$motivo);
+        if ($motivo === '') {
+            $motivo = 'Bloqueo de agenda (' . mb_strtolower($horario['dia_semana'])
+                . ' ' . $hiCorta . ' hasta ' . $hfCorta . ')';
+        }
+        $motivo   = mb_substr($motivo, 0, 200);
+        $idCuenta = (int)$idCuenta;
 
         $omitidos = 0;
 
         if ($bloquearTodos) {
-            $diasTotales = $fechaMax !== null
-                ? (int)floor((strtotime($fechaMax) - strtotime($fechaMin)) / 86400)
-                : null;
-
-            // Sin fecha límite (o rangos muy extensos): un solo registro de rango.
-            if ($fechaMax === null || $diasTotales > 3660) {
-                $fechaFinRango = $fechaMax ?? '9999-12-31';
-                try {
-                    $this->db->beginTransaction();
-                    $idBloqueo = $this->diaBloqueadoModel->crear([
-                        'id_medico'          => $idMedico,
-                        'fecha_bloqueo'      => $fechaMin,
-                        'fecha_fin'          => $fechaFinRango,
-                        'todo_dia'           => false,
-                        'hora_inicio'        => $horaInicio,
-                        'hora_fin'           => $horaFin,
-                        'tipo'               => 'Bloqueo',
-                        'motivo'             => $motivo,
-                        'id_cuenta_registro' => $idCuenta,
-                    ]);
-                    $canceladas = $this->cancelarCitasPorBloqueo($idBloqueo);
-                    $this->db->commit();
-                } catch (Throwable $e) {
-                    if ($this->db->inTransaction()) {
-                        $this->db->rollBack();
-                    }
-                    throw $e;
+            // Primera fecha del horario dentro de su vigencia.
+            $fechaInicioRango = null;
+            for ($i = 0; $i < 7; $i++) {
+                $fecha = date('Y-m-d', strtotime($fechaMin . ' +' . $i . ' days'));
+                if ((int)date('N', strtotime($fecha)) === $diaNum) {
+                    $fechaInicioRango = $fecha;
+                    break;
                 }
+            }
+            if ($fechaInicioRango === null) {
+                return ['error' => 'El horario no tiene fechas disponibles para bloquear.'];
+            }
+
+            // Última fecha del horario dentro de su vigencia.
+            if ($fechaMax === null) {
+                $fechaFinRango = '9999-12-31';
+            } else {
+                $fechaFinRango = null;
+                for ($i = 0; $i < 7; $i++) {
+                    $fecha = date('Y-m-d', strtotime($fechaMax . ' -' . $i . ' days'));
+                    if ((int)date('N', strtotime($fecha)) === $diaNum) {
+                        $fechaFinRango = $fecha;
+                        break;
+                    }
+                }
+                if ($fechaFinRango === null || $fechaFinRango < $fechaInicioRango) {
+                    return ['error' => 'El horario no tiene fechas disponibles para bloquear.'];
+                }
+            }
+
+            if ($this->diaBloqueadoModel->existeBloqueoIgual(
+                $idMedico,
+                $fechaInicioRango,
+                $fechaFinRango,
+                false,
+                $horaInicio,
+                $horaFin
+            )) {
                 return [
-                    'insertados' => 1,
-                    'omitidos'   => 0,
-                    'canceladas' => $canceladas,
+                    'insertados' => 0,
+                    'omitidos'   => 1,
+                    'canceladas' => 0,
                     'todos'      => true,
                 ];
             }
 
-            $aInsertar = [];
-            $cursor = new DateTime($fechaMin);
-            $limite = new DateTime($fechaMax);
-            while ($cursor <= $limite) {
-                if ((int)$cursor->format('N') === $diaNum) {
-                    $fecha = $cursor->format('Y-m-d');
-                    if ($this->diaBloqueadoModel->estaBloqueado($idMedico, $fecha, $horaInicio, $horaFin)) {
-                        $omitidos++;
-                    } else {
-                        $aInsertar[] = $fecha;
-                    }
+            try {
+                $this->db->beginTransaction();
+                $idBloqueo = $this->diaBloqueadoModel->crear([
+                    'id_medico'          => $idMedico,
+                    'fecha_bloqueo'      => $fechaInicioRango,
+                    'fecha_fin'          => $fechaFinRango,
+                    'todo_dia'           => false,
+                    'hora_inicio'        => $horaInicio,
+                    'hora_fin'           => $horaFin,
+                    'tipo'               => 'Bloqueo',
+                    'motivo'             => $motivo,
+                    'id_cuenta_registro' => $idCuenta,
+                ]);
+                $canceladas = $this->cancelarCitasPorBloqueo($idBloqueo);
+                $this->db->commit();
+            } catch (Throwable $e) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
                 }
-                $cursor->modify('+1 day');
+                throw $e;
             }
-        } else {
-            $limpias = [];
-            foreach ($fechas as $valor) {
-                if (!is_string($valor) && !is_numeric($valor)) {
-                    return ['error' => 'Hay fechas con un formato inválido.'];
-                }
-                $fecha = trim((string)$valor);
-                if ($fecha === '') {
-                    continue;
-                }
-                $d = DateTime::createFromFormat('Y-m-d', $fecha);
-                if (!$d || $d->format('Y-m-d') !== $fecha) {
-                    return ['error' => 'Hay fechas con un formato inválido.'];
-                }
-                if ((int)$d->format('N') !== $diaNum) {
-                    return ['error' => 'Las fechas seleccionadas deben corresponder al día del horario.'];
-                }
-                if ($fecha < $fechaMin || ($fechaMax !== null && $fecha > $fechaMax)) {
-                    return ['error' => 'Las fechas seleccionadas deben estar dentro de la vigencia del horario.'];
-                }
-                $limpias[$fecha] = true;
+
+            return [
+                'insertados' => 1,
+                'omitidos'   => 0,
+                'canceladas' => $canceladas,
+                'todos'      => true,
+            ];
+        }
+
+        $limpias = [];
+        foreach ($fechas as $valor) {
+            if (!is_string($valor) && !is_numeric($valor)) {
+                return ['error' => 'Hay fechas con un formato inválido.'];
             }
-            if (!$limpias) {
-                return ['error' => 'Seleccione al menos un día para bloquear.'];
+            $fecha = trim((string)$valor);
+            if ($fecha === '') {
+                continue;
             }
-            if (count($limpias) > 500) {
-                return ['error' => 'Seleccione como máximo 500 días por bloqueo.'];
+            $d = DateTime::createFromFormat('Y-m-d', $fecha);
+            if (!$d || $d->format('Y-m-d') !== $fecha) {
+                return ['error' => 'Hay fechas con un formato inválido.'];
             }
-            ksort($limpias);
-            $aInsertar = [];
-            foreach (array_keys($limpias) as $fecha) {
-                if ($this->diaBloqueadoModel->estaBloqueado($idMedico, $fecha, $horaInicio, $horaFin)) {
-                    $omitidos++;
-                } else {
-                    $aInsertar[] = $fecha;
-                }
+            if ((int)$d->format('N') !== $diaNum) {
+                return ['error' => 'Las fechas seleccionadas deben corresponder al día del horario.'];
+            }
+            if ($fecha < $fechaMin || ($fechaMax !== null && $fecha > $fechaMax)) {
+                return ['error' => 'Las fechas seleccionadas deben estar dentro de la vigencia del horario.'];
+            }
+            $limpias[$fecha] = true;
+        }
+        if (!$limpias) {
+            return ['error' => 'Seleccione al menos un día para bloquear.'];
+        }
+        if (count($limpias) > 500) {
+            return ['error' => 'Seleccione como máximo 500 días por bloqueo.'];
+        }
+        ksort($limpias);
+
+        $aInsertar = [];
+        foreach (array_keys($limpias) as $fecha) {
+            if ($this->diaBloqueadoModel->estaBloqueado($idMedico, $fecha, $horaInicio, $horaFin)) {
+                $omitidos++;
+            } else {
+                $aInsertar[] = $fecha;
             }
         }
 
@@ -352,7 +398,7 @@ class BloqueoAgendaService {
                     $idBloqueo = $this->diaBloqueadoModel->crear([
                         'id_medico'          => $idMedico,
                         'fecha_bloqueo'      => $fecha,
-                        'fecha_fin'          => null,
+                        'fecha_fin'          => $fecha,
                         'todo_dia'           => false,
                         'hora_inicio'        => $horaInicio,
                         'hora_fin'           => $horaFin,
@@ -378,6 +424,148 @@ class BloqueoAgendaService {
             'canceladas' => $canceladas,
             'todos'      => false,
         ];
+    }
+
+    /**
+     * Bloqueo general creado desde el botón «Bloqueo +».
+     * Si `$todosMedicos` es true se registra un bloqueo global (id_medico
+     * NULL); en caso contrario se registra un bloqueo por cada médico
+     * seleccionado. El motivo es obligatorio y se muestra en el calendario.
+     */
+    public function guardarBloqueoGeneral(
+        $todosMedicos,
+        array $idsMedicos,
+        $fechaDesde,
+        $fechaHasta,
+        $todoDia,
+        $horaInicio,
+        $horaFin,
+        $motivo,
+        $idCuenta
+    ) {
+        $desde = trim((string)$fechaDesde);
+        $hasta = trim((string)$fechaHasta);
+
+        $dDesde = DateTime::createFromFormat('Y-m-d', $desde);
+        if (!$dDesde || $dDesde->format('Y-m-d') !== $desde) {
+            return ['error' => 'La fecha de inicio del bloqueo no es válida.'];
+        }
+        $dHasta = DateTime::createFromFormat('Y-m-d', $hasta);
+        if (!$dHasta || $dHasta->format('Y-m-d') !== $hasta) {
+            return ['error' => 'La fecha de fin del bloqueo no es válida.'];
+        }
+        if ($desde > $hasta) {
+            return ['error' => 'La fecha de inicio no puede ser posterior a la fecha de fin.'];
+        }
+        if ((strtotime($hasta) - strtotime($desde)) / 86400 > 3660) {
+            return ['error' => 'El rango de fechas del bloqueo es demasiado extenso.'];
+        }
+
+        $motivo = trim((string)$motivo);
+        if ($motivo === '') {
+            return ['error' => 'Ingrese el motivo del bloqueo.'];
+        }
+        $motivo = mb_substr($motivo, 0, 200);
+
+        $todoDia = (bool)$todoDia;
+        if ($todoDia) {
+            $horaInicio = '00:00:00';
+            $horaFin    = '23:59:59';
+        } else {
+            $horaInicio = $this->normalizarHora($horaInicio);
+            $horaFin    = $this->normalizarHora($horaFin);
+            if ($horaInicio === null || $horaFin === null) {
+                return ['error' => 'Ingrese una hora de inicio y fin válidas.'];
+            }
+            if ($horaInicio >= $horaFin) {
+                return ['error' => 'La hora de inicio debe ser anterior a la hora de fin.'];
+            }
+        }
+
+        $idsDestino = [];
+        if ($todosMedicos) {
+            $idsDestino = [null];
+        } else {
+            $activos = [];
+            foreach ($this->medicos() as $m) {
+                $activos[(int)$m['id_medico']] = true;
+            }
+            foreach ($idsMedicos as $id) {
+                $id = ctype_digit((string)$id) ? (int)$id : 0;
+                if ($id > 0 && isset($activos[$id])) {
+                    $idsDestino[$id] = $id;
+                }
+            }
+            $idsDestino = array_values($idsDestino);
+            if (!$idsDestino) {
+                return ['error' => 'Seleccione al menos un médico para bloquear su agenda.'];
+            }
+        }
+
+        $fechaFin = $hasta;
+        $idCuenta = (int)$idCuenta;
+
+        $insertados = 0;
+        $omitidos   = 0;
+        $canceladas = 0;
+        try {
+            $this->db->beginTransaction();
+            foreach ($idsDestino as $idMedico) {
+                if ($this->diaBloqueadoModel->existeBloqueoIgual(
+                    $idMedico,
+                    $desde,
+                    $fechaFin,
+                    $todoDia,
+                    $horaInicio,
+                    $horaFin
+                )) {
+                    $omitidos++;
+                    continue;
+                }
+                $idBloqueo = $this->diaBloqueadoModel->crear([
+                    'id_medico'          => $idMedico,
+                    'fecha_bloqueo'      => $desde,
+                    'fecha_fin'          => $fechaFin,
+                    'todo_dia'           => $todoDia,
+                    'hora_inicio'        => $horaInicio,
+                    'hora_fin'           => $horaFin,
+                    'tipo'               => 'Bloqueo',
+                    'motivo'             => $motivo,
+                    'id_cuenta_registro' => $idCuenta,
+                ]);
+                $insertados++;
+                $canceladas += $this->cancelarCitasPorBloqueo($idBloqueo);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return [
+            'insertados' => $insertados,
+            'omitidos'   => $omitidos,
+            'canceladas' => $canceladas,
+            'global'     => $todosMedicos,
+        ];
+    }
+
+    /** Normaliza una hora a H:i:s; devuelve null si no es válida. */
+    private function normalizarHora($hora) {
+        $hora = trim((string)$hora);
+        if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $hora)) {
+            return null;
+        }
+        if (strlen($hora) === 5) {
+            $hora .= ':00';
+        }
+        [$h, $m, $s] = array_map('intval', explode(':', $hora));
+        if ($h > 23 || $m > 59 || $s > 59) {
+            return null;
+        }
+        return sprintf('%02d:%02d:%02d', $h, $m, $s);
     }
 
     /** Cancela las citas afectadas por un bloqueo usando la función de la BD. */

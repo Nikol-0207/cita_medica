@@ -93,6 +93,7 @@ class BloqueoAgendaController {
         $idMedico      = ctype_digit($_POST['id_medico'] ?? '') ? (int)$_POST['id_medico'] : 0;
         $idHorario     = ctype_digit($_POST['id_horario'] ?? '') ? (int)$_POST['id_horario'] : 0;
         $bloquearTodos = !empty($_POST['bloquear_todos']);
+        $motivo        = trim((string)($_POST['motivo'] ?? ''));
         $fechas        = $_POST['fechas'] ?? [];
         if (!is_array($fechas)) {
             $fechas = [];
@@ -102,6 +103,7 @@ class BloqueoAgendaController {
         if ($idMedico > 0) {
             $volver .= '&medico=' . $idMedico;
         }
+        $volver = $this->agregarMesVolver($volver);
 
         try {
             $res = $this->model->guardarBloqueos(
@@ -109,7 +111,8 @@ class BloqueoAgendaController {
                 $idHorario,
                 $fechas,
                 $bloquearTodos,
-                (int)($_SESSION['user_id'] ?? 0)
+                (int)($_SESSION['user_id'] ?? 0),
+                $motivo
             );
 
             if (!empty($res['error'])) {
@@ -139,6 +142,91 @@ class BloqueoAgendaController {
 
         header("Location: " . $volver);
         exit;
+    }
+
+    /** Guarda el bloqueo general creado con el botón «Bloqueo +». */
+    public function guardarGeneral() {
+        $this->exigirAcceso();
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            header("Location: index.php?route=bloqueo_agenda");
+            exit;
+        }
+
+        $todosMedicos = !empty($_POST['bloquear_todos_medicos']);
+        $idsMedicos   = $_POST['medicos'] ?? [];
+        if (!is_array($idsMedicos)) {
+            $idsMedicos = [];
+        }
+        $fechaDesde = trim((string)($_POST['fecha_desde'] ?? ''));
+        $fechaHasta = trim((string)($_POST['fecha_hasta'] ?? ''));
+        $todoDia    = !empty($_POST['todo_dia']);
+        $horaInicio = trim((string)($_POST['hora_inicio'] ?? ''));
+        $horaFin    = trim((string)($_POST['hora_fin'] ?? ''));
+        $motivo     = trim((string)($_POST['motivo'] ?? ''));
+
+        $volver = 'index.php?route=bloqueo_agenda';
+        $volver = $this->agregarMesVolver($volver);
+        $idMedicoVolver = ctype_digit($_POST['volver_medico'] ?? '') ? (int)$_POST['volver_medico'] : 0;
+        if ($idMedicoVolver > 0) {
+            $volver .= '&medico=' . $idMedicoVolver;
+        }
+
+        try {
+            $res = $this->model->guardarBloqueoGeneral(
+                $todosMedicos,
+                $idsMedicos,
+                $fechaDesde,
+                $fechaHasta,
+                $todoDia,
+                $horaInicio,
+                $horaFin,
+                $motivo,
+                (int)($_SESSION['user_id'] ?? 0)
+            );
+
+            if (!empty($res['error'])) {
+                $_SESSION['mensaje_error'] = $res['error'];
+            } else {
+                $partes = [];
+                if ((int)($res['insertados'] ?? 0) > 0) {
+                    if (!empty($res['global'])) {
+                        $partes[] = 'Se bloqueó la agenda de todos los médicos.';
+                    } else {
+                        $partes[] = 'Se registró el bloqueo para ' . (int)$res['insertados'] . ' médico(s).';
+                    }
+                }
+                if ((int)($res['omitidos'] ?? 0) > 0) {
+                    $partes[] = (int)$res['omitidos'] . ' bloqueo(s) ya existían.';
+                }
+                if ((int)($res['canceladas'] ?? 0) > 0) {
+                    $partes[] = 'Se cancelaron ' . (int)$res['canceladas'] . ' cita(s) en esas fechas.';
+                }
+                if (!$partes) {
+                    $partes[] = 'No se registraron nuevos bloqueos.';
+                }
+                $_SESSION['mensaje_exito'] = implode(' ', $partes);
+            }
+        } catch (Throwable $e) {
+            error_log('Bloqueo general de agenda: ' . $e->getMessage());
+            $_SESSION['mensaje_error'] = "No se pudo guardar el bloqueo: " . ErroresBD::mensaje($e);
+        }
+
+        header("Location: " . $volver);
+        exit;
+    }
+
+    /** Agrega el mes de la vista actual al redireccionamiento, si es válido. */
+    private function agregarMesVolver($volver) {
+        $mes = trim((string)($_POST['volver_mes'] ?? ''));
+        if (preg_match('/^\d{4}-\d{2}$/', $mes)) {
+            $anioMes = (int)substr($mes, 0, 4);
+            $numMes  = (int)substr($mes, 5, 2);
+            if ($anioMes >= 2000 && $anioMes <= 2100 && $numMes >= 1 && $numMes <= 12) {
+                $volver .= '&mes=' . rawurlencode($mes);
+            }
+        }
+        return $volver;
     }
 
     /** Solo administrador y recepcionista pueden gestionar bloqueos de agenda. */

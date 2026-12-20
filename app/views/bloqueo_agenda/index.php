@@ -105,6 +105,12 @@ $jsonDatos = json_encode([
         .cal-dia-nota.feriado { color: #B91C1C; }
         .cal-dia-nota.bloqueado { color: #92400E; }
         .cal-dia.bloqueado { background: #FFFBEB; border-color: #FCD34D; }
+        .cal-dia.bloqueo-global {
+            background: #FEF2F2;
+            border-color: #FCA5A5;
+        }
+        .cal-dia.bloqueo-global .cal-dia-num { color: #B91C1C; }
+        .cal-dia-nota.global { color: #B91C1C; }
         .bloqueo-leyenda {
             display: flex; flex-direction: column; gap: 8px;
             margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #E2E8F0;
@@ -116,7 +122,7 @@ $jsonDatos = json_encode([
         .feriados-lista li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #334155; line-height: 1.35; }
         .feriado-punto { width: 9px; height: 9px; border-radius: 50%; background: #DC2626; margin-top: 4px; flex: 0 0 auto; }
         .feriados-lista strong { color: #B91C1C; }
-        .btn-bloqueo { padding: 7px 14px; font-size: 13px; }
+        .btn-bloqueo, .btn-bloqueo-general { padding: 7px 14px; font-size: 13px; }
         .bloqueo-medico-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .bloqueo-medico-form select { min-width: 240px; }
 
@@ -180,6 +186,48 @@ $jsonDatos = json_encode([
             box-shadow: inset 0 0 0 2px rgba(13, 148, 136, .22);
         }
         .bloqueo-error { color: #BE123C; font-size: 13px; min-height: 18px; margin: 10px 0 0; }
+        .bloqueo-campo {
+            display: flex; flex-direction: column; gap: 5px;
+            font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 14px;
+        }
+        .bloqueo-campo input[type="text"],
+        .bloqueo-campo input[type="date"],
+        .bloqueo-campo input[type="time"] {
+            width: 100%; padding: 8px 10px; border: 1px solid #CBD5E1;
+            border-radius: 7px; font-size: 13px; color: #0F172A; background: #fff;
+        }
+        .bloqueo-campo input:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(13, 148, 136, .14);
+        }
+        .bloqueo-general-medicos {
+            padding: 12px 13px; background: #F8FAFC; border: 1px solid #E2E8F0;
+            border-radius: 8px; margin-bottom: 14px;
+        }
+        .bloqueo-general-medicos .btn { padding: 7px 13px; font-size: 13px; }
+        .bloqueo-general-medicos .btn:disabled {
+            opacity: .55; cursor: not-allowed;
+        }
+        .bloqueo-general-lista {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 8px; margin-top: 11px; max-height: 190px; overflow-y: auto;
+        }
+        .bloqueo-general-lista[hidden] { display: none; }
+        .bloqueo-medico-opcion {
+            display: flex; align-items: center; gap: 8px;
+            padding: 7px 9px; background: #fff; border: 1px solid #E2E8F0;
+            border-radius: 7px; font-size: 13px; color: #334155; cursor: pointer;
+        }
+        .bloqueo-medico-opcion:hover { border-color: var(--primary); }
+        .bloqueo-medico-opcion input { width: 15px; height: 15px; accent-color: var(--primary); }
+        .bloqueo-general-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0 14px;
+        }
+        .bloqueo-general-horas {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 0 14px;
+        }
 
         @media (max-width: 900px) {
             .bloqueo-top-grid { grid-template-columns: 1fr; }
@@ -216,6 +264,9 @@ $jsonDatos = json_encode([
                     <div class="panel-header">
                         <h4>Calendario de <?= $h($nombreMes . ' ' . $anio) ?></h4>
                         <div class="cal-mes-nav">
+                            <button type="button" class="btn btn-main btn-bloqueo-general" id="btn-bloqueo-general">
+                                Bloqueo +
+                            </button>
                             <a href="<?= $h($urlMes($mesAnterior[0], $mesAnterior[1])) ?>">← Mes anterior</a>
                             <a href="<?= $h($urlMes((int)date('Y'), (int)date('n'))) ?>">Mes actual</a>
                             <a href="<?= $h($urlMes($mesSiguiente[0], $mesSiguiente[1])) ?>">Mes siguiente →</a>
@@ -237,6 +288,7 @@ $jsonDatos = json_encode([
                                         if (!empty($celda['hoy'])) $clases[] = 'hoy';
                                         if (!empty($celda['feriado'])) $clases[] = 'feriado';
                                         if (!empty($celda['bloqueado'])) $clases[] = 'bloqueado';
+                                        if (!empty($celda['bloqueo_global'])) $clases[] = 'bloqueo-global';
                                         $titles = [$celda['fecha']];
                                         if (!empty($celda['hoy'])) $titles[] = 'Hoy';
                                         if (!empty($celda['feriado'])) $titles[] = 'Feriado: ' . $celda['feriado_nombre'];
@@ -248,10 +300,11 @@ $jsonDatos = json_encode([
                                         <?php if (!empty($celda['hoy'])): ?>
                                             <span class="cal-tag-hoy">Hoy</span>
                                         <?php endif; ?>
-                                        <?php if (!empty($celda['feriado'])): ?>
+                                        <?php if (!empty($celda['bloqueo_global'])): ?>
+                                            <span class="cal-dia-nota global"><?= $h($celda['bloqueo_motivo']) ?></span>
+                                        <?php elseif (!empty($celda['feriado'])): ?>
                                             <span class="cal-dia-nota feriado"><?= $h($celda['feriado_nombre']) ?></span>
-                                        <?php endif; ?>
-                                        <?php if (!empty($celda['bloqueado']) && empty($celda['feriado'])): ?>
+                                        <?php elseif (!empty($celda['bloqueado'])): ?>
                                             <span class="cal-dia-nota bloqueado">Bloqueado</span>
                                         <?php endif; ?>
                                     </div>
@@ -273,7 +326,7 @@ $jsonDatos = json_encode([
                             </span>
                             <span class="bloqueo-leyenda-item">
                                 <span class="bloqueo-punto" style="background: #DC2626"></span>
-                                Feriado
+                                Feriado o bloqueo de todos los médicos
                             </span>
                             <span class="bloqueo-leyenda-item">
                                 <span class="bloqueo-punto" style="background: #F59E0B"></span>
@@ -372,6 +425,7 @@ $jsonDatos = json_encode([
     <form method="POST" action="index.php?route=bloqueo_agenda_guardar" id="form-bloqueo" novalidate>
         <input type="hidden" name="id_horario" id="bloqueo-id-horario" value="">
         <input type="hidden" name="id_medico" id="bloqueo-id-medico" value="">
+        <input type="hidden" name="volver_mes" value="<?= $h(sprintf('%04d-%02d', $anio, $mes)) ?>">
         <div id="bloqueo-fechas-ocultas"></div>
 
         <div class="dlg-body">
@@ -382,8 +436,14 @@ $jsonDatos = json_encode([
                     <input type="checkbox" name="bloquear_todos" id="bloqueo-todos" value="1">
                     <span>Bloquear todos los días</span>
                 </label>
-                <p class="hint">Si marca esta casilla se bloquearán todos los días disponibles del horario dentro de su vigencia.</p>
+                <p class="hint">Se guarda la hora de inicio y fin del horario. Si marca esta casilla se registra un solo bloqueo desde la primera hasta la última fecha disponible del horario dentro de su vigencia.</p>
             </div>
+
+            <label class="bloqueo-campo" for="bloqueo-motivo">
+                Motivo
+                <input type="text" name="motivo" id="bloqueo-motivo" maxlength="200"
+                       placeholder="Opcional: motivo del bloqueo">
+            </label>
 
             <div class="bloqueo-cal-nav">
                 <button type="button" class="btn-editar" id="bloqueo-mes-anterior" aria-label="Mes anterior">←</button>
@@ -406,6 +466,91 @@ $jsonDatos = json_encode([
     </form>
 </dialog>
 
+<dialog id="modal-bloqueo-general" class="modal-dlg bloqueo-dlg" aria-labelledby="bloqueo-general-titulo">
+    <div class="dlg-header">
+        <h3 id="bloqueo-general-titulo">Nuevo bloqueo</h3>
+        <button type="button" class="dlg-close" id="btn-cerrar-bloqueo-general" aria-label="Cerrar">×</button>
+    </div>
+    <form method="POST" action="index.php?route=bloqueo_agenda_general_guardar"
+          id="form-bloqueo-general" novalidate>
+        <input type="hidden" name="volver_mes" value="<?= $h(sprintf('%04d-%02d', $anio, $mes)) ?>">
+        <input type="hidden" name="volver_medico" value="<?= $idMedico > 0 ? (int)$idMedico : '' ?>">
+
+        <div class="dlg-body">
+            <div class="bloqueo-todos-caja">
+                <label class="check-label bloqueo-todos-label">
+                    <input type="checkbox" name="bloquear_todos_medicos" id="general-todos-medicos" value="1">
+                    <span>Todos los médicos</span>
+                </label>
+                <p class="hint">Si marca esta opción el bloqueo se aplicará a la agenda de todos los médicos.</p>
+            </div>
+
+            <div class="bloqueo-general-medicos">
+                <button type="button" class="btn btn-sec" id="btn-escoger-medicos" aria-expanded="false">
+                    Escoger médico
+                </button>
+                <div id="general-medicos-lista" class="bloqueo-general-lista" hidden>
+                    <?php if (empty($medicos)): ?>
+                        <p class="placeholder-text">No hay médicos activos.</p>
+                    <?php else: ?>
+                        <?php foreach ($medicos as $m): ?>
+                            <label class="bloqueo-medico-opcion">
+                                <input type="checkbox" name="medicos[]" value="<?= (int)$m['id_medico'] ?>">
+                                <span>Dr(a). <?= $h($m['nombres'] . ' ' . $m['apellidos']) ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="bloqueo-general-grid">
+                <label class="bloqueo-campo" for="general-fecha-desde">
+                    Fecha de bloqueo desde
+                    <input type="date" name="fecha_desde" id="general-fecha-desde"
+                           value="<?= $h(date('Y-m-d')) ?>" required>
+                </label>
+                <label class="bloqueo-campo" for="general-fecha-hasta">
+                    Fecha de bloqueo hasta
+                    <input type="date" name="fecha_hasta" id="general-fecha-hasta"
+                           value="<?= $h(date('Y-m-d')) ?>" required>
+                </label>
+            </div>
+
+            <div class="bloqueo-todos-caja">
+                <label class="check-label bloqueo-todos-label">
+                    <input type="checkbox" name="todo_dia" id="general-todo-dia" value="1">
+                    <span>Todo el día</span>
+                </label>
+                <p class="hint">Si marca esta opción la hora de inicio será 00:00 y la hora de fin 23:59.</p>
+            </div>
+
+            <div class="bloqueo-general-horas">
+                <label class="bloqueo-campo" for="general-hora-inicio">
+                    Hora inicio
+                    <input type="time" name="hora_inicio" id="general-hora-inicio" value="00:00">
+                </label>
+                <label class="bloqueo-campo" for="general-hora-fin">
+                    Hora fin
+                    <input type="time" name="hora_fin" id="general-hora-fin" value="23:59">
+                </label>
+            </div>
+
+            <label class="bloqueo-campo" for="general-motivo">
+                Motivo
+                <input type="text" name="motivo" id="general-motivo" maxlength="200"
+                       placeholder="Ej. Feriado institucional, capacitación, mantenimiento..." required>
+            </label>
+
+            <p class="bloqueo-error" id="general-error"></p>
+        </div>
+
+        <div class="dlg-footer">
+            <button type="button" class="btn btn-sec" id="btn-cancelar-bloqueo-general">Cancelar</button>
+            <button type="submit" class="btn btn-main">Guardar bloqueo</button>
+        </div>
+    </form>
+</dialog>
+
 <script>
 window.BLOQUEO_AGENDA = <?= $jsonDatos ?>;
 (function () {
@@ -423,6 +568,19 @@ window.BLOQUEO_AGENDA = <?= $jsonDatos ?>;
     var errorBox   = document.getElementById('bloqueo-error');
     var todosCheck = document.getElementById('bloqueo-todos');
     var hiddenWrap = document.getElementById('bloqueo-fechas-ocultas');
+
+    var generalModal    = document.getElementById('modal-bloqueo-general');
+    var generalForm     = document.getElementById('form-bloqueo-general');
+    var generalTodos    = document.getElementById('general-todos-medicos');
+    var generalBtnEsc   = document.getElementById('btn-escoger-medicos');
+    var generalLista    = document.getElementById('general-medicos-lista');
+    var generalTodoDia  = document.getElementById('general-todo-dia');
+    var generalHoraIni  = document.getElementById('general-hora-inicio');
+    var generalHoraFin  = document.getElementById('general-hora-fin');
+    var generalFechaIni = document.getElementById('general-fecha-desde');
+    var generalFechaFin = document.getElementById('general-fecha-hasta');
+    var generalMotivo   = document.getElementById('general-motivo');
+    var generalError    = document.getElementById('general-error');
 
     var horarioActual = null;
     var vista = { y: 0, m: 0 };
@@ -570,6 +728,7 @@ window.BLOQUEO_AGENDA = <?= $jsonDatos ?>;
         horarioActual = h;
         form.elements['id_horario'].value = h.id_horario;
         form.elements['id_medico'].value = h.id_medico;
+        form.elements['motivo'].value = '';
         todosCheck.checked = false;
         seleccion = {};
         syncHidden();
@@ -634,6 +793,110 @@ window.BLOQUEO_AGENDA = <?= $jsonDatos ?>;
             ev.preventDefault();
             errorBox.textContent = 'Seleccione al menos un día para bloquear o marque «Bloquear todos los días».';
             return;
+        }
+    });
+
+    /* ---------- Modal general «Bloqueo +» ---------- */
+
+    function abrirGeneral() {
+        generalForm.reset();
+        generalBtnEsc.disabled = false;
+        generalBtnEsc.textContent = 'Escoger médico';
+        generalBtnEsc.setAttribute('aria-expanded', 'false');
+        generalLista.hidden = true;
+        generalLista.querySelectorAll('input[type="checkbox"]').forEach(function (cb) {
+            cb.checked = false;
+            cb.disabled = false;
+        });
+        generalHoraIni.disabled = false;
+        generalHoraFin.disabled = false;
+        generalHoraIni.value = '00:00';
+        generalHoraFin.value = '23:59';
+        generalError.textContent = '';
+
+        if (typeof generalModal.showModal === 'function') {
+            generalModal.showModal();
+        } else {
+            generalModal.setAttribute('open', 'open');
+        }
+    }
+
+    function cerrarGeneral() {
+        if (typeof generalModal.close === 'function') {
+            generalModal.close();
+        } else {
+            generalModal.removeAttribute('open');
+        }
+    }
+
+    function actualizarTodosMedicos() {
+        var todos = generalTodos.checked;
+        generalBtnEsc.disabled = todos;
+        generalLista.querySelectorAll('input[type="checkbox"]').forEach(function (cb) {
+            cb.disabled = todos;
+            if (todos) { cb.checked = false; }
+        });
+        if (todos) {
+            generalLista.hidden = true;
+            generalBtnEsc.textContent = 'Escoger médico';
+            generalBtnEsc.setAttribute('aria-expanded', 'false');
+        }
+        generalError.textContent = '';
+    }
+
+    function actualizarTodoDia() {
+        var todo = generalTodoDia.checked;
+        generalHoraIni.disabled = todo;
+        generalHoraFin.disabled = todo;
+        if (todo) {
+            generalHoraIni.value = '00:00';
+            generalHoraFin.value = '23:59';
+        }
+        generalError.textContent = '';
+    }
+
+    document.getElementById('btn-bloqueo-general').addEventListener('click', abrirGeneral);
+    document.getElementById('btn-cerrar-bloqueo-general').addEventListener('click', cerrarGeneral);
+    document.getElementById('btn-cancelar-bloqueo-general').addEventListener('click', cerrarGeneral);
+
+    generalTodos.addEventListener('change', actualizarTodosMedicos);
+    generalTodoDia.addEventListener('change', actualizarTodoDia);
+
+    generalBtnEsc.addEventListener('click', function () {
+        if (generalBtnEsc.disabled) { return; }
+        var mostrar = generalLista.hidden;
+        generalLista.hidden = !mostrar;
+        generalBtnEsc.setAttribute('aria-expanded', mostrar ? 'true' : 'false');
+        generalBtnEsc.textContent = mostrar ? 'Ocultar médicos' : 'Escoger médico';
+        generalError.textContent = '';
+    });
+
+    generalForm.addEventListener('submit', function (ev) {
+        var errores = [];
+
+        if (!generalTodos.checked
+            && generalLista.querySelectorAll('input[type="checkbox"]:checked').length === 0) {
+            errores.push('Seleccione al menos un médico o marque «Todos los médicos».');
+        }
+        if (!generalFechaIni.value || !generalFechaFin.value) {
+            errores.push('Ingrese la fecha de bloqueo desde y hasta.');
+        } else if (generalFechaIni.value > generalFechaFin.value) {
+            errores.push('La fecha de bloqueo desde no puede ser posterior a la fecha hasta.');
+        }
+        if (!generalMotivo.value.trim()) {
+            errores.push('Ingrese el motivo del bloqueo.');
+        }
+        if (!generalTodoDia.checked) {
+            if (!generalHoraIni.value || !generalHoraFin.value) {
+                errores.push('Ingrese la hora de inicio y fin.');
+            } else if (generalHoraIni.value >= generalHoraFin.value) {
+                errores.push('La hora de inicio debe ser anterior a la hora de fin.');
+            }
+        }
+
+        if (errores.length > 0) {
+            ev.preventDefault();
+            generalError.textContent = errores.join(' ');
         }
     });
 })();
