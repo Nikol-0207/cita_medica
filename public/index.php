@@ -90,6 +90,14 @@ switch ($route) {
         require_once ROOT_PATH . '/app/controllers/HistorialController.php';
         (new HistorialController())->ver();
         break;
+    case 'bloqueo_agenda':
+        require_once ROOT_PATH . '/app/controllers/BloqueoAgendaController.php';
+        (new BloqueoAgendaController())->index();
+        break;
+    case 'bloqueo_agenda_guardar':
+        require_once ROOT_PATH . '/app/controllers/BloqueoAgendaController.php';
+        (new BloqueoAgendaController())->guardar();
+        break;
     case 'horarios':
         require_once ROOT_PATH . '/app/controllers/horarioController.php';
         (new HorarioController())->listar();

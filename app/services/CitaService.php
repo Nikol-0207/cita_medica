@@ -247,6 +247,14 @@ class CitaService {
                     continue;
                 }
 
+                $hIni = self::aHora($t);
+                $hFin = self::aHora($t + $dur);
+
+                // Las fechas bloqueadas para el médico no ofrecen fichas.
+                if ($this->diaBloqueado($horario['id_medico'], $fecha, $hIni, $hFin)) {
+                    continue;
+                }
+
                 $ocupada = null;
                 foreach ($citadas as $c) {
                     if ($c['ini'] < $t + $dur && $c['fin'] > $t) {
@@ -255,8 +263,8 @@ class CitaService {
                     }
                 }
                 $fichas[] = [
-                    'inicio'  => self::aHora($t),
-                    'fin'     => self::aHora($t + $dur),
+                    'inicio'  => $hIni,
+                    'fin'     => $hFin,
                     'ocupada' => $ocupada !== null,
                     'estado'  => $ocupada,
                 ];

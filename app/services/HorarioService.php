@@ -7,11 +7,12 @@ require_once __DIR__ . '/../models/Persona.php';
 require_once __DIR__ . '/../models/Paciente.php';
 require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../models/Cita.php';
+require_once __DIR__ . '/../models/DiaBloqueado.php';
 
 /**
  * Flujos de horarios de atención.
  * Compone los modelos de horario_atencion, medico, medico_especialidad,
- * persona, especialidades y cita para listados y validaciones cruzadas.
+ * persona, especialidades, cita y dia_bloqueado para listados y validaciones cruzadas.
  */
 class HorarioService {
     private $db;
@@ -22,6 +23,7 @@ class HorarioService {
     private $pacienteModel;
     private $especialidadModel;
     private $citaModel;
+    private $diaBloqueadoModel;
 
     public function __construct() {
         $this->db                      = Database::getConnection();
@@ -32,6 +34,7 @@ class HorarioService {
         $this->pacienteModel           = new Paciente();
         $this->especialidadModel       = new Especialidad();
         $this->citaModel               = new Cita();
+        $this->diaBloqueadoModel       = new DiaBloqueado();
     }
 
     public function medicosActivos() {
@@ -281,6 +284,7 @@ class HorarioService {
                 'hora_fin'        => $h['hora_fin'],
                 'duracion_cita'   => $h['duracion_cita'],
                 'cantidad_fichas' => self::cantidadFichas($h['hora_inicio'], $h['hora_fin'], $h['duracion_cita']),
+                'fecha_inicio'    => $h['fecha_inicio'],
                 'fecha_fin'       => $h['fecha_fin'],
                 'nombres'         => $p['nombres'],
                 'apellidos'       => $p['apellidos'],
@@ -435,6 +439,29 @@ class HorarioService {
             'medicoActivo' => true,
         ]);
 
+        // Si una fecha concreta de la semana está bloqueada para el médico,
+        // su horario no se muestra como disponibilidad en esa semana.
+        $horariosSemana = [];
+        foreach ($horarios as $h) {
+            $diaNum = Horario::diaANumero($h['dia_semana']);
+            if ($diaNum > 0) {
+                $fechaDia = date('Y-m-d', strtotime($lunes . ' +' . ($diaNum - 1) . ' days'));
+                try {
+                    if ($this->diaBloqueadoModel->estaBloqueado(
+                        $idMedico,
+                        $fechaDia,
+                        $h['hora_inicio'],
+                        $h['hora_fin']
+                    )) {
+                        continue;
+                    }
+                } catch (Throwable $e) {
+                    error_log('No se pudo consultar día bloqueado en agenda: ' . $e->getMessage());
+                }
+            }
+            $horariosSemana[] = $h;
+        }
+
         $citasRaw = $this->citaModel->listarPorMedicoRango($idMedico, $lunes, $domingo);
 
         $pacientes = [];
@@ -468,10 +495,10 @@ class HorarioService {
             ];
         }
 
-        $calendario = Horario::armarCalendario($horarios, $citas);
+        $calendario = Horario::armarCalendario($horariosSemana, $citas);
         $calendario['lunes']    = $lunes;
         $calendario['domingo']  = $domingo;
-        $calendario['horarios'] = $horarios;
+        $calendario['horarios'] = $horariosSemana;
         $calendario['citas']    = $citas;
         return $calendario;
     }

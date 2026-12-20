@@ -149,6 +149,7 @@ class CitaController {
         $horario   = null;
         $fichas    = [];
         $errorDisp = null;
+        $diaBloqueado = false;
 
         // Si la URL trae un horario, se valida primero para conservar la
         // compatibilidad con enlaces antiguos que solo traen ?horario=...
@@ -234,6 +235,15 @@ class CitaController {
             if ($fechaOk !== null) {
                 $fecha = $fechaOk;
                 $fichas = $this->model->disponibilidad($horario, $fecha);
+                if (empty($fichas)
+                    && $this->model->diaBloqueado(
+                        (int)$horario['id_medico'],
+                        $fecha,
+                        $horario['hora_inicio'],
+                        $horario['hora_fin']
+                    )) {
+                    $diaBloqueado = true;
+                }
             }
         } else {
             $fecha = '';
@@ -585,6 +595,7 @@ class CitaController {
         $horario   = null;
         $fichas    = [];
         $errorDisp = null;
+        $diaBloqueado = false;
 
         if ($idHorario > 0 && $reprogramable) {
             $horario = (new HorarioService())->porId($idHorario);
@@ -608,6 +619,15 @@ class CitaController {
             if ($fechaOk !== null) {
                 $fecha  = $fechaOk;
                 $fichas = $this->model->disponibilidad($horario, $fecha);
+                if (empty($fichas)
+                    && $this->model->diaBloqueado(
+                        (int)$horario['id_medico'],
+                        $fecha,
+                        $horario['hora_inicio'],
+                        $horario['hora_fin']
+                    )) {
+                    $diaBloqueado = true;
+                }
             } else {
                 $fecha = '';
             }

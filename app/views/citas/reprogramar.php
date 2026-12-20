@@ -7,6 +7,7 @@ $horarios      = $horarios ?? [];
 $horario       = $horario ?? null;
 $fichas        = $fichas ?? [];
 $errorDisp     = $errorDisp ?? null;
+$diaBloqueado  = $diaBloqueado ?? false;
 $idCita        = (int)($cita['id_cita'] ?? 0);
 $horarioSel    = (int)($horario['id_horario'] ?? 0);
 $fecha         = $fecha ?? '';
@@ -191,9 +192,11 @@ $horaCita  = substr((string)($cita['hora_inicio'] ?? ''), 0, 5)
 
                             <?php if (empty($fichas)): ?>
                                 <p class="placeholder-text">
-                                    <?= $fecha === date('Y-m-d')
-                                        ? 'Ya no quedan fichas por empezar hoy. Elija otra fecha.'
-                                        : 'Ese horario no tiene fichas calculadas para esa fecha.' ?>
+                                    <?= $diaBloqueado
+                                        ? 'El médico no atiende en esa fecha (día bloqueado). Elija otra fecha.'
+                                        : ($fecha === date('Y-m-d')
+                                            ? 'Ya no quedan fichas por empezar hoy. Elija otra fecha.'
+                                            : 'Ese horario no tiene fichas calculadas para esa fecha.') ?>
                                 </p>
                             <?php else: ?>
                                 <div class="fichas-grid">

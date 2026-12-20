@@ -9,6 +9,7 @@ $fichas        = $fichas ?? [];
 $horario       = $horario ?? null;
 $fecha         = $fecha ?? '';
 $errorDisp     = $errorDisp ?? null;
+$diaBloqueado  = $diaBloqueado ?? false;
 $especialidades      = $especialidades ?? [];
 $especialidadSel     = (int)($especialidadSel ?? 0);
 $medicosEspecialidad = $medicosEspecialidad ?? [];
@@ -299,9 +300,11 @@ foreach ($pacientes as $p) {
 
                             <?php if (empty($fichas)): ?>
                                 <p class="placeholder-text">
-                                    <?= $fecha === date('Y-m-d')
-                                        ? 'Ya no quedan fichas por empezar hoy. Elige otra fecha.'
-                                        : 'Ese horario no tiene fichas calculadas (revisa la duración y el rango de horas).' ?>
+                                    <?= $diaBloqueado
+                                        ? 'El médico no atiende en esa fecha (día bloqueado). Elija otra fecha.'
+                                        : ($fecha === date('Y-m-d')
+                                            ? 'Ya no quedan fichas por empezar hoy. Elige otra fecha.'
+                                            : 'Ese horario no tiene fichas calculadas (revisa la duración y el rango de horas).') ?>
                                 </p>
                             <?php else: ?>
                                 <div class="fichas-grid">
