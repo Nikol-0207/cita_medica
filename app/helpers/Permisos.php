@@ -60,16 +60,17 @@ class Permisos {
     }
 
     /**
-     * Permisos mínimos que el flujo de citas garantiza por rol aunque la BD
-     * todavía no tenga la asignación (por ejemplo, si falta ejecutar la
-     * migración de permisos o la sesión trae permisos viejos).
+     * Permisos mínimos que el flujo de citas e historial garantiza por rol
+     * aunque la BD todavía no tenga la asignación (por ejemplo, si falta
+     * ejecutar la migración de permisos o la sesión trae permisos viejos).
      */
-    private static function permisoDeCitasPorRol($codigo) {
-        if (strpos($codigo, 'citas.') !== 0) {
-            return false;
-        }
+    private static function permisoGarantizadoPorRol($codigo) {
+        $esCita = strpos($codigo, 'citas.') === 0;
         if (self::esRecepcionista()) {
-            return true;
+            return $esCita || $codigo === 'historial.ver';
+        }
+        if (!$esCita) {
+            return false;
         }
         $rol = self::normalizar($_SESSION['user_role'] ?? '');
         if ($rol === 'medico') {
@@ -94,7 +95,7 @@ class Permisos {
         }
         $codigos = is_array($permiso) ? $permiso : [$permiso];
         foreach ($codigos as $codigo) {
-            if (self::permisoDeCitasPorRol($codigo)) {
+            if (self::permisoGarantizadoPorRol($codigo)) {
                 return true;
             }
         }

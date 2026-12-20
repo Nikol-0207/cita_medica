@@ -75,7 +75,7 @@ $esMedico = Permisos::esMedico();
             <?php endif; ?>
         <?php endif; ?>
 
-        <?php if (Permisos::tiene('historial.ver')): ?>
+        <?php if (Permisos::tiene('historial.ver') && !Permisos::esMedico() && !Permisos::esPaciente()): ?>
             <a href="index.php?route=historial" class="menu-item<?= $act('historial') ?>"><span class="icon">📁</span><span>Historial de Citas</span></a>
         <?php endif; ?>
 
