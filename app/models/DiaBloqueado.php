@@ -109,7 +109,7 @@ class DiaBloqueado {
             ':todo'         => !empty($d['todo_dia']) ? 'true' : 'false',
             ':hora_inicio'  => $d['hora_inicio'] ?? null,
             ':hora_fin'     => $d['hora_fin'] ?? null,
-            ':tipo'         => $d['tipo'] ?? 'Bloqueo',
+            ':tipo'         => $d['tipo'] ?? 'Ausencia',
             ':motivo'       => $d['motivo'] ?? null,
             ':cuenta'       => !empty($d['id_cuenta_registro'])
                 ? (int)$d['id_cuenta_registro']

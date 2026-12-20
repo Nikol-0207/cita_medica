@@ -212,7 +212,7 @@ class BloqueoAgendaService {
                 'hora_fin'    => !empty($b['hora_fin'])
                     ? substr((string)$b['hora_fin'], 0, 5)
                     : null,
-                'motivo'      => trim((string)($b['motivo'] ?? '')) ?: (string)($b['tipo'] ?? 'Bloqueo'),
+                'motivo'      => trim((string)($b['motivo'] ?? '')) ?: (string)($b['tipo'] ?? 'Ausencia'),
             ];
         }
         return $filas;
@@ -330,7 +330,7 @@ class BloqueoAgendaService {
                     'todo_dia'           => false,
                     'hora_inicio'        => $horaInicio,
                     'hora_fin'           => $horaFin,
-                    'tipo'               => 'Bloqueo',
+                    'tipo'               => 'Vacaciones',
                     'motivo'             => $motivo,
                     'id_cuenta_registro' => $idCuenta,
                 ]);
@@ -402,7 +402,7 @@ class BloqueoAgendaService {
                         'todo_dia'           => false,
                         'hora_inicio'        => $horaInicio,
                         'hora_fin'           => $horaFin,
-                        'tipo'               => 'Bloqueo',
+                        'tipo'               => 'Ausencia',
                         'motivo'             => $motivo,
                         'id_cuenta_registro' => $idCuenta,
                     ]);
@@ -531,7 +531,7 @@ class BloqueoAgendaService {
                     'todo_dia'           => $todoDia,
                     'hora_inicio'        => $horaInicio,
                     'hora_fin'           => $horaFin,
-                    'tipo'               => 'Bloqueo',
+                    'tipo'               => $todosMedicos ? 'Feriado' : 'Ausencia',
                     'motivo'             => $motivo,
                     'id_cuenta_registro' => $idCuenta,
                 ]);
