@@ -60,6 +60,28 @@ class Permisos {
     }
 
     /**
+     * Permisos mínimos que el flujo de citas garantiza por rol aunque la BD
+     * todavía no tenga la asignación (por ejemplo, si falta ejecutar la
+     * migración de permisos o la sesión trae permisos viejos).
+     */
+    private static function permisoDeCitasPorRol($codigo) {
+        if (strpos($codigo, 'citas.') !== 0) {
+            return false;
+        }
+        if (self::esRecepcionista()) {
+            return true;
+        }
+        $rol = self::normalizar($_SESSION['user_role'] ?? '');
+        if ($rol === 'medico') {
+            return $codigo === 'citas.ver';
+        }
+        if ($rol === 'paciente') {
+            return in_array($codigo, ['citas.ver', 'citas.reservar'], true);
+        }
+        return false;
+    }
+
+    /**
      * Acepta un código ('citas.ver') o una lista de códigos: con lista basta
      * con tener ALGUNO de ellos (any-of), así un código nuevo no bloquea al rol.
      */
@@ -70,10 +92,15 @@ class Permisos {
         if (self::esAdmin()) {
             return true;
         }
+        $codigos = is_array($permiso) ? $permiso : [$permiso];
+        foreach ($codigos as $codigo) {
+            if (self::permisoDeCitasPorRol($codigo)) {
+                return true;
+            }
+        }
         if (!isset($_SESSION['permisos'])) {
             self::cargar();   // sesiones iniciadas antes de este cambio
         }
-        $codigos = is_array($permiso) ? $permiso : [$permiso];
         foreach ($codigos as $codigo) {
             if (in_array($codigo, $_SESSION['permisos'], true)) {
                 return true;

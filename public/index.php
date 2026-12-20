@@ -6,6 +6,11 @@ session_start();
 date_default_timezone_set('America/La_Paz');
 define('ROOT_PATH', realpath(__DIR__ . '/..'));
 require_once ROOT_PATH . '/app/helpers/Permisos.php';  
+// Refresca los permisos en cada petición para que los cambios en la BD de
+// permisos se apliquen sin tener que cerrar sesión.
+if (isset($_SESSION['user_id'])) {
+    Permisos::cargar();
+}
 $route = $_GET['route'] ?? 'home';
 
 
