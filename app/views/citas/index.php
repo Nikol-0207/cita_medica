@@ -254,11 +254,8 @@ $f           = fn($k) => htmlspecialchars($filtros[$k] ?? '', ENT_QUOTES);
                                             <?php endif; ?>
 
                                             <?php if ($muestraAtender): ?>
-                                                <form action="index.php?route=citas_atender" method="POST" style="display:inline"
-                                                      onsubmit="return confirm('¿Marcar la cita <?= htmlspecialchars($c['codigo']) ?> como Atendida?');">
-                                                    <input type="hidden" name="id_cita" value="<?= (int)$c['id_cita'] ?>">
-                                                    <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</button>
-                                                </form>
+                                                <a href="index.php?route=consulta_crear&id_cita=<?= (int)$c['id_cita'] ?>"
+                                                   class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</a>
                                             <?php endif; ?>
 
                                             <?php if ($muestraInasistencia): ?>

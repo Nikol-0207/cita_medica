@@ -135,11 +135,8 @@ $hayFiltros = $hayFiltros ?? false;
                                             <a href="index.php?route=paciente_ver&id_paciente=<?= (int)($c['id_paciente'] ?? 0) ?>"
                                                class="btn-editar">Historial médico</a>
                                             <?php if (($c['estado'] ?? '') === 'Confirmada'): ?>
-                                                <form action="index.php?route=citas_atender" method="POST" style="display:inline"
-                                                      onsubmit="return confirm('¿Marcar la cita como Atendida?');">
-                                                    <input type="hidden" name="id_cita" value="<?= (int)($c['id_cita'] ?? 0) ?>">
-                                                    <button type="submit" class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</button>
-                                                </form>
+                                                <a href="index.php?route=consulta_crear&id_cita=<?= (int)($c['id_cita'] ?? 0) ?>"
+                                                   class="btn btn-main" style="padding:5px 10px;font-size:12px">Atender</a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>

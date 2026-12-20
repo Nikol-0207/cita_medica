@@ -415,32 +415,19 @@ class CitaController {
     // ----------------------------------------------------------------
     public function atender() {
         Permisos::exigir('citas.ver');
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header("Location: index.php?route=citas");
-            exit;
-        }
-
         if (!Permisos::esMedico()) {
-            $_SESSION['mensaje_error'] = "Solo el médico puede marcar una cita como Atendida.";
+            $_SESSION['mensaje_error'] = "Solo el médico puede atender una cita.";
             header("Location: index.php?route=citas");
             exit;
         }
 
-        $id       = ctype_digit($_POST['id_cita'] ?? '') ? (int)$_POST['id_cita'] : 0;
-        $idMedico = (new MedicoService())->idDeCuenta($_SESSION['user_id']);
-
-        try {
-            $ok = $id > 0 && $idMedico > 0
-                && $this->model->marcarAtendida($id, $idMedico);
-            if ($ok) {
-                $_SESSION['mensaje_exito'] = "La cita se marcó como Atendida.";
-            } else {
-                $_SESSION['mensaje_error'] = "No se pudo marcar como Atendida: la cita no es suya "
-                    . "o no está Confirmada.";
-            }
-        } catch (Throwable $e) {
-            error_log($e->getMessage());
-            $_SESSION['mensaje_error'] = "No se pudo marcar como Atendida: " . ErroresBD::mensaje($e);
+        // «Atender» ya no marca la cita directamente: lleva al formulario de
+        // registro de la consulta, que al guardarse la marca como Atendida.
+        $id = ctype_digit($_POST['id_cita'] ?? '') ? (int)$_POST['id_cita']
+            : (ctype_digit($_GET['id_cita'] ?? '') ? (int)$_GET['id_cita'] : 0);
+        if ($id > 0) {
+            header("Location: index.php?route=consulta_crear&id_cita=" . $id);
+            exit;
         }
 
         header("Location: index.php?route=citas");

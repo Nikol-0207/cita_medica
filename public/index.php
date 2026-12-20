@@ -58,6 +58,14 @@ switch ($route) {
         require_once ROOT_PATH . '/app/controllers/citaController.php';
         (new CitaController())->atender();
         break;
+    case 'consulta_crear':
+        require_once ROOT_PATH . '/app/controllers/ConsultaController.php';
+        (new ConsultaController())->crear();
+        break;
+    case 'consulta_guardar':
+        require_once ROOT_PATH . '/app/controllers/ConsultaController.php';
+        (new ConsultaController())->guardar();
+        break;
     case 'citas_inasistencia':
         require_once ROOT_PATH . '/app/controllers/citaController.php';
         (new CitaController())->inasistencia();
