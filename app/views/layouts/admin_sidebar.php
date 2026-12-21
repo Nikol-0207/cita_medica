@@ -88,6 +88,7 @@ $esMedico = Permisos::esMedico();
         <?php if (Permisos::esAdministrador()): ?>
             <a href="index.php?route=configuraciones_sistema" class="menu-item<?= $act('configuraciones_sistema') ?>"><span class="icon">⚙️</span><span>Configuración del sistema</span></a>
             <a href="index.php?route=bitacora_acceso" class="menu-item<?= $act('bitacora_acceso') ?>"><span class="icon">📋</span><span>Bitácora de acceso</span></a>
+            <a href="index.php?route=bitacora_acciones" class="menu-item<?= $act('bitacora_acciones') ?>"><span class="icon">📝</span><span>Bitácora de acciones</span></a>
         <?php endif; ?>
 
         <a href="index.php?route=logout" class="menu-item btn-logout"><span class="icon">🚪</span><span>Cerrar sesión</span></a>

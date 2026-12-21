@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../services/ConfiguracionService.php';
+require_once __DIR__ . '/../services/BitacoraAccionesService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class EspecialidadController {
@@ -59,7 +60,28 @@ class EspecialidadController {
         }
 
         try {
-            $this->model->crear($nombre, $descripcion !== '' ? $descripcion : null);
+            $idEspecialidad = $this->model->crearYDevolverId(
+                $nombre,
+                $descripcion !== '' ? $descripcion : null
+            );
+
+            try {
+                (new BitacoraAccionesService())->registrarRegistro(
+                    'Especialidades',
+                    'especialidades',
+                    $idEspecialidad,
+                    [
+                        'id_especialidad' => $idEspecialidad,
+                        'nombre'          => $nombre,
+                        'descripcion'     => $descripcion !== '' ? $descripcion : null,
+                        'estado'          => 'Activo',
+                    ],
+                    (int)($_SESSION['user_id'] ?? 0)
+                );
+            } catch (Throwable $eBitacora) {
+                error_log('Bitácora de acciones (especialidad): ' . $eBitacora->getMessage());
+            }
+
             $_SESSION['mensaje_exito'] = "Especialidad creada correctamente.";
         } catch (Throwable $e) {
             error_log($e->getMessage());

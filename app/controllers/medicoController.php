@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../services/ConfiguracionService.php';
+require_once __DIR__ . '/../services/BitacoraAccionesService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class MedicoController {
@@ -328,7 +329,40 @@ class MedicoController {
         }
 
         try {
-            $this->model->crear($d, password_hash($pass, PASSWORD_DEFAULT));
+            $idMedico = $this->model->crear($d, password_hash($pass, PASSWORD_DEFAULT));
+
+            try {
+                $detalle  = $this->model->obtenerDetalle($idMedico) ?: [];
+                $nombresEsp = array_map(
+                    fn($e) => (string)$e['nombre'],
+                    $this->model->especialidadesDe($idMedico)
+                );
+
+                (new BitacoraAccionesService())->registrarRegistro(
+                    'Personal',
+                    'medico',
+                    $idMedico,
+                    [
+                        'tipo'                 => 'Médico',
+                        'id_medico'            => $idMedico,
+                        'id_persona'           => $detalle['id_persona'] ?? null,
+                        'id_cuenta_usuario'    => $detalle['id_cuenta_usuario'] ?? null,
+                        'codigo'               => $detalle['codigo'] ?? null,
+                        'nombres'              => $detalle['nombres'] ?? $d['nombres'],
+                        'apellidos'            => $detalle['apellidos'] ?? $d['apellidos'],
+                        'ci'                   => $detalle['ci'] ?? $d['ci'],
+                        'usuario'              => $detalle['usuario'] ?? $d['usuario_nombre'],
+                        'correo'               => $detalle['correo'] ?? $d['correo'],
+                        'telefono'             => $detalle['telefono'] ?? $d['telefono'],
+                        'registro_profesional' => $detalle['registro_profesional'] ?? $d['registro_profesional'],
+                        'especialidades'       => $nombresEsp,
+                    ],
+                    (int)($_SESSION['user_id'] ?? 0)
+                );
+            } catch (Throwable $eBitacora) {
+                error_log('Bitácora de acciones (médico): ' . $eBitacora->getMessage());
+            }
+
             $_SESSION['mensaje_exito'] = "Médico registrado correctamente.";
             header("Location: index.php?route=medicos");
         } catch (Throwable $e) {
@@ -409,12 +443,46 @@ class MedicoController {
         }
 
         try {
-            $this->model->crearCuentaParaMedico(
+            $idCuenta = $this->model->crearCuentaParaMedico(
                 (int)$idMedico,
                 $usuario,
                 $correo,
                 password_hash($pass, PASSWORD_DEFAULT)
             );
+
+            try {
+                $detalle = $this->model->obtenerDetalle((int)$idMedico) ?: [];
+                $nombresEsp = array_map(
+                    fn($e) => (string)$e['nombre'],
+                    $this->model->especialidadesDe((int)$idMedico)
+                );
+
+                (new BitacoraAccionesService())->registrarRegistro(
+                    'Personal',
+                    'cuenta_usuario',
+                    $idCuenta,
+                    [
+                        'tipo'                 => 'Médico',
+                        'id_medico'            => (int)$idMedico,
+                        'id_cuenta_usuario'    => $idCuenta,
+                        'id_persona'           => $detalle['id_persona'] ?? null,
+                        'codigo'               => $detalle['codigo'] ?? null,
+                        'nombres'              => $detalle['nombres'] ?? $medico['nombres'],
+                        'apellidos'            => $detalle['apellidos'] ?? $medico['apellidos'],
+                        'ci'                   => $detalle['ci'] ?? $medico['ci'],
+                        'usuario'              => $usuario,
+                        'correo'               => $correo,
+                        'telefono'             => $detalle['telefono'] ?? $medico['telefono'],
+                        'registro_profesional' => $detalle['registro_profesional']
+                            ?? $medico['registro_profesional'],
+                        'especialidades'       => $nombresEsp,
+                    ],
+                    (int)($_SESSION['user_id'] ?? 0)
+                );
+            } catch (Throwable $eBitacora) {
+                error_log('Bitácora de acciones (cuenta médico): ' . $eBitacora->getMessage());
+            }
+
             $_SESSION['mensaje_exito'] = "Cuenta de usuario creada y vinculada correctamente.";
         } catch (Throwable $e) {
             error_log($e->getMessage());

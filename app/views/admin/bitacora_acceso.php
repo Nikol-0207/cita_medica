@@ -161,6 +161,7 @@ $iconoEquipo = function ($tipo) {
                 <a href="index.php?route=configuraciones" class="config-tab">🎨 Mi configuración</a>
                 <a href="index.php?route=configuraciones_sistema" class="config-tab">⚙️ Configuración del sistema</a>
                 <a href="index.php?route=bitacora_acceso" class="config-tab active" aria-current="page">📋 Bitácora de acceso</a>
+                <a href="index.php?route=bitacora_acciones" class="config-tab">📝 Bitácora de acciones</a>
             </nav>
 
             <?php if (!empty($errorRegistro)): ?>

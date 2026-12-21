@@ -230,6 +230,7 @@ $tituloPagina = $esSistema ? 'Configuración del sistema' : 'Mi configuración';
                    class="config-tab<?= $esSistema ? ' active' : '' ?>"
                    <?= $esSistema ? 'aria-current="page"' : '' ?>>⚙️ Configuración del sistema</a>
                 <a href="index.php?route=bitacora_acceso" class="config-tab">📋 Bitácora de acceso</a>
+                <a href="index.php?route=bitacora_acciones" class="config-tab">📝 Bitácora de acciones</a>
                 <?php endif; ?>
             </nav>
 

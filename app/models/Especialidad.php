@@ -57,10 +57,18 @@ class Especialidad {
     }
 
     public function crear($nombre, $descripcion) {
+        return $this->crearYDevolverId($nombre, $descripcion) > 0;
+    }
+
+    /** Crea la especialidad y devuelve su id (para registrarla en la bitácora). */
+    public function crearYDevolverId($nombre, $descripcion) {
         $stmt = $this->db->prepare(
-            "INSERT INTO especialidades (nombre, descripcion, estado) VALUES (:n, :d, 'Activo')"
+            "INSERT INTO especialidades (nombre, descripcion, estado)
+             VALUES (:n, :d, 'Activo')
+             RETURNING id_especialidad"
         );
-        return $stmt->execute([':n' => $nombre, ':d' => $descripcion]);
+        $stmt->execute([':n' => $nombre, ':d' => $descripcion]);
+        return (int)$stmt->fetchColumn();
     }
 
     public function actualizar($id, $nombre, $descripcion) {

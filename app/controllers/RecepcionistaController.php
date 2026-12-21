@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../services/RecepcionistaService.php';
 require_once __DIR__ . '/../services/ConfiguracionService.php';
+require_once __DIR__ . '/../services/BitacoraAccionesService.php';
 require_once __DIR__ . '/../helpers/Permisos.php';
 
 class RecepcionistaController {
@@ -222,7 +223,33 @@ class RecepcionistaController {
     }
 
     try {
-        $this->model->crear($d, password_hash($pass, PASSWORD_DEFAULT));
+        $idCuenta = $this->model->crear($d, password_hash($pass, PASSWORD_DEFAULT));
+
+        try {
+            $detalle = $this->model->datosDeCuenta($idCuenta) ?: [];
+
+            (new BitacoraAccionesService())->registrarRegistro(
+                'Personal',
+                'cuenta_usuario',
+                $idCuenta,
+                [
+                    'tipo'             => 'Recepcionista',
+                    'id_persona'       => $detalle['id_recepcionista'] ?? null,
+                    'nombres'          => $detalle['nombres'] ?? $d['nombres'],
+                    'apellidos'        => $detalle['apellidos'] ?? $d['apellidos'],
+                    'ci'               => $detalle['ci'] ?? $d['ci'],
+                    'usuario'          => $d['usuario_nombre'],
+                    'correo'           => $detalle['correo'] ?? $d['correo'],
+                    'telefono'         => $detalle['celular'] ?? $d['celular'],
+                    'fecha_nacimiento' => $detalle['fecha_nacimiento'] ?? $d['fecha_nacimiento'],
+                    'direccion'        => $detalle['direccion'] ?? $d['direccion'],
+                ],
+                (int)($_SESSION['user_id'] ?? 0)
+            );
+        } catch (Throwable $eBitacora) {
+            error_log('Bitácora de acciones (recepcionista): ' . $eBitacora->getMessage());
+        }
+
         $_SESSION['mensaje_exito'] = "Recepcionista registrado correctamente.";
         header("Location: index.php?route=recepcionistas");
     } catch (Throwable $e) {

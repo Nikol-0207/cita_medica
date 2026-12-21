@@ -6,6 +6,7 @@ require_once __DIR__ . '/../models/Especialidad.php';
 require_once __DIR__ . '/../services/HorarioService.php';
 require_once __DIR__ . '/../services/MedicoService.php';
 require_once __DIR__ . '/../services/ConfiguracionService.php';
+require_once __DIR__ . '/../services/BitacoraAccionesService.php';
 
 class HorarioController {
     private $model;
@@ -184,7 +185,7 @@ class HorarioController {
         }
 
         try {
-            $this->model->crear([
+            $idHorario = $this->model->crear([
                 'id_medico'      => $idMedico,
                 'id_especialidad' => $idEsp,
                 'dia_semana'     => $dia,
@@ -193,6 +194,42 @@ class HorarioController {
                 'duracion_cita'  => (int)$dur,
                 'fecha_fin'      => $fechaFin,
             ]);
+
+            try {
+                $detalle = $this->model->porId($idHorario) ?: [];
+                $medicoNombre = trim(
+                    (string)($detalle['nombres'] ?? '') . ' ' . (string)($detalle['apellidos'] ?? '')
+                );
+                $diaNombre = $detalle['dia_semana']
+                    ?? Horario::diaANombre(Horario::diaANumero($dia));
+
+                (new BitacoraAccionesService())->registrarRegistro(
+                    'Horarios',
+                    'horario_atencion',
+                    $idHorario,
+                    [
+                        'id_horario'             => $idHorario,
+                        'id_medico'              => $idMedico,
+                        'id_especialidad'        => $idEsp,
+                        'id_medico_especialidad' => $detalle['id_medico_especialidad'] ?? null,
+                        'medico'                 => $medicoNombre,
+                        'nombres'                => $detalle['nombres'] ?? null,
+                        'apellidos'              => $detalle['apellidos'] ?? null,
+                        'especialidad'           => $detalle['especialidad'] ?? null,
+                        'dia_semana'             => $diaNombre,
+                        'hora_inicio'            => $detalle['hora_inicio'] ?? $ini,
+                        'hora_fin'               => $detalle['hora_fin'] ?? $fin,
+                        'duracion_cita'          => (int)($detalle['duracion_cita'] ?? $dur),
+                        'cantidad_fichas'        => (int)($detalle['cantidad_fichas'] ?? 0),
+                        'fecha_inicio'           => $detalle['fecha_inicio'] ?? date('Y-m-d'),
+                        'fecha_fin'              => $detalle['fecha_fin'] ?? ($fechaFin !== '' ? $fechaFin : null),
+                    ],
+                    (int)($_SESSION['user_id'] ?? 0)
+                );
+            } catch (Throwable $eBitacora) {
+                error_log('Bitácora de acciones (horario): ' . $eBitacora->getMessage());
+            }
+
             $_SESSION['mensaje_exito'] = "Horario registrado correctamente.";
         } catch (Throwable $e) {
             error_log($e->getMessage());

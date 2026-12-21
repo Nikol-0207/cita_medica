@@ -4,6 +4,8 @@ require_once __DIR__ . '/../services/ConfiguracionService.php';
 require_once __DIR__ . '/../services/DashboardService.php';
 require_once __DIR__ . '/../services/HorarioService.php';
 require_once __DIR__ . '/../services/BitacoraAccesoService.php';
+require_once __DIR__ . '/../services/BitacoraAccionesService.php';
+require_once __DIR__ . '/../helpers/ReportePdf.php';
 
 class AdminController {
     private $configService;
@@ -186,5 +188,112 @@ class AdminController {
         $hayFiltro = ($desde !== '' || $hasta !== '');
 
         require_once __DIR__ . '/../views/admin/bitacora_acceso.php';
+    }
+
+    /** Configuración > Bitácora de acciones (solo administrador). */
+    public function bitacoraAcciones() {
+        Permisos::exigirAdministrador();
+        require_once __DIR__ . '/../helpers/Paginador.php';
+
+        $desde = trim((string)($_GET['desde'] ?? ''));
+        $hasta = trim((string)($_GET['hasta'] ?? ''));
+        $modulo = trim((string)($_GET['modulo'] ?? ''));
+        $error = null;
+        $errorRegistro = $_SESSION['bitacora_acciones_ultimo_error'] ?? null;
+        unset($_SESSION['bitacora_acciones_ultimo_error']);
+        $bitacora = [];
+
+        try {
+            $resultado = (new BitacoraAccionesService())->obtenerListado($desde, $hasta, $modulo);
+            $bitacora  = $resultado['registros'];
+            $desde     = $resultado['desde'];
+            $hasta     = $resultado['hasta'];
+            $modulo    = $resultado['modulo'];
+            $error     = $resultado['error'];
+        } catch (Throwable $e) {
+            error_log('Bitácora de acciones: ' . $e->getMessage());
+            $error = 'No se pudo consultar la bitácora de acciones. '
+                . 'Detalle: ' . trim($e->getMessage());
+        }
+
+        $pag       = Paginador::cortar($bitacora);
+        $colores   = $this->configService->getColoresPersonalizados();
+        $seccion   = 'bitacora';
+        $hayFiltro = ($desde !== '' || $hasta !== '' || $modulo !== '');
+        $modulosDisponibles = BitacoraAccionesService::modulos();
+
+        require_once __DIR__ . '/../views/admin/bitacora_acciones.php';
+    }
+
+    /** Descarga en PDF exactamente los registros filtrados de la bitácora de acciones. */
+    public function bitacoraAccionesPdf() {
+        Permisos::exigirAdministrador();
+
+        $desde  = trim((string)($_GET['desde'] ?? ''));
+        $hasta  = trim((string)($_GET['hasta'] ?? ''));
+        $modulo = trim((string)($_GET['modulo'] ?? ''));
+
+        $resultado = (new BitacoraAccionesService())->obtenerListado($desde, $hasta, $modulo);
+        $registros = $resultado['registros'];
+        $desde     = $resultado['desde'];
+        $hasta     = $resultado['hasta'];
+        $modulo    = $resultado['modulo'];
+        $error     = $resultado['error'];
+
+        $filas = [];
+        foreach ($registros as $i => $registro) {
+            $p = BitacoraAccionesService::presentar($registro);
+            $textoRegistro = $p['descripcion'];
+            if ($p['referencia'] !== '') {
+                $textoRegistro .= ' [' . $p['referencia'] . ']';
+            }
+            $quien = $p['quien'];
+            if ($p['quien_detalle'] !== '') {
+                $quien .= ' - ' . $p['quien_detalle'];
+            }
+            $filas[] = [
+                (string)($i + 1),
+                $p['fecha_hora'],
+                $p['modulo'],
+                $p['accion'],
+                $textoRegistro,
+                $quien,
+                $p['rol'],
+            ];
+        }
+
+        $filtrosPdf = [];
+        if ($desde !== '') {
+            $filtrosPdf[] = 'Desde: ' . date('d/m/Y', strtotime($desde));
+        }
+        if ($hasta !== '') {
+            $filtrosPdf[] = 'Hasta: ' . date('d/m/Y', strtotime($hasta));
+        }
+        if ($modulo !== '') {
+            $filtrosPdf[] = 'Módulo: ' . $modulo;
+        }
+        $subtitulo = 'Altas de personal, especialidades y horarios · '
+            . ($filtrosPdf ? implode(' · ', $filtrosPdf) : 'Sin filtros')
+            . ' · Total: ' . count($registros)
+            . ' · Generado: ' . date('d/m/Y H:i');
+        if ($error !== null) {
+            $subtitulo .= ' · Filtro no aplicado: ' . $error;
+        }
+
+        $pdf = ReportePdf::tabla(
+            'Bitácora de acciones',
+            $subtitulo,
+            ['#', 'Fecha y hora', 'Módulo', 'Acción', 'Registro', 'Quién registró', 'Rol'],
+            $filas,
+            [30, 82, 75, 58, 275, 190, 75.89]
+        );
+
+        $nombreArchivo = 'bitacora_acciones_' . date('Ymd_His') . '.pdf';
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+        header('Content-Length: ' . strlen($pdf));
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+        echo $pdf;
+        exit;
     }
 }
